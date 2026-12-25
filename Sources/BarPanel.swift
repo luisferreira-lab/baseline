@@ -5,7 +5,8 @@ import SwiftUI
 /// Medidas da faixa. A largura muda com o monitor.
 @MainActor
 final class BarMetrics: ObservableObject {
-    static let shared = BarMetrics()
+    /// Medidas da tela principal, para o diagnóstico.
+    static weak var main: BarMetrics?
     static let height: CGFloat = 42
     static let tile: CGFloat = 34
     @Published var width: CGFloat = 1200
@@ -16,10 +17,17 @@ final class BarMetrics: ObservableObject {
     var scale: CGFloat { min(1, width / max(natural, 1)) }
 }
 
-/// Faixa fina de ponta a ponta, colada na borda de baixo. Não rouba o foco.
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+}
+
+/// Faixa fina de ponta a ponta, colada na borda de baixo de uma tela. Não rouba o foco.
 @MainActor
 final class BarPanel: NSPanel {
-    private let metrics = BarMetrics.shared
+    let metrics = BarMetrics()
+    private let displayID: CGDirectDisplayID
     private let store: BarStore
     private var watch: AnyCancellable?
     private var timer: Timer?
@@ -28,8 +36,9 @@ final class BarPanel: NSPanel {
     private var menuOpen = false
     private var lastHover = Date.distantPast
 
-    init(store: BarStore) {
+    init(store: BarStore, displayID: CGDirectDisplayID) {
         self.store = store
+        self.displayID = displayID
         super.init(contentRect: NSRect(x: 0, y: 0, width: 800, height: BarMetrics.height),
                    styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -58,6 +67,16 @@ final class BarPanel: NSPanel {
         place()
     }
 
+    private var target: NSScreen? { NSScreen.screens.first { $0.displayID == displayID } }
+
+    /// A tela foi desligada ou excluída nas opções.
+    func shutDown() {
+        watch = nil
+        timer?.invalidate()
+        timer = nil
+        orderOut(nil)
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -83,7 +102,7 @@ final class BarPanel: NSPanel {
     }
 
     @objc private func place() {
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = target else { return }
         let width = screen.frame.width - 16
         if metrics.width != width { metrics.width = width }
         var frame = home(on: screen)
@@ -93,13 +112,13 @@ final class BarPanel: NSPanel {
 
     /// Some quando uma janela chega na faixa; volta quando o mouse encosta na borda de baixo.
     private func watchWindows() {
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = target else { return }
         let bar = home(on: screen)
         tick += 1
-        if tick % 4 == 0 { covered = Self.isCovered(bar, screenHeight: screen.frame.height) }
+        if tick % 4 == 0 { covered = Self.isCovered(bar, screenHeight: NSScreen.screens[0].frame.height) }
 
         let mouse = NSEvent.mouseLocation
-        let inside = mouse.x >= bar.minX && mouse.x <= bar.maxX
+        let inside = mouse.x >= bar.minX && mouse.x <= bar.maxX && mouse.y >= bar.minY - 1
         let reach = metrics.hidden ? bar.minY + 1.5 : bar.maxY + 4
         if menuOpen || (inside && mouse.y <= reach) { lastHover = Date() }
         slide(hidden: covered && Date().timeIntervalSince(lastHover) > 0.5)
@@ -107,7 +126,7 @@ final class BarPanel: NSPanel {
 
     /// Olha só posição e tamanho das janelas comuns; isso não exige permissão.
     static func isCovered(_ bar: NSRect, screenHeight: CGFloat) -> Bool {
-        // O sistema mede as janelas a partir do topo da tela.
+        // O sistema mede as janelas a partir do topo da tela principal.
         let strip = CGRect(x: bar.minX, y: screenHeight - bar.maxY, width: bar.width, height: bar.height)
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return false }
@@ -124,7 +143,7 @@ final class BarPanel: NSPanel {
     }
 
     private func slide(hidden: Bool) {
-        guard hidden != metrics.hidden, let screen = NSScreen.screens.first else { return }
+        guard hidden != metrics.hidden, let screen = target else { return }
         metrics.hidden = hidden
         var frame = home(on: screen)
         if hidden { frame.origin.y -= BarMetrics.height }

@@ -242,6 +242,14 @@ final class SystemMonitor: ObservableObject {
     private var timer: Timer?
 
     private init() {
+        if Demo.on {
+            now = Demo.reading
+            history = ["cpu": Demo.curve(18, swing: 14, phase: 1), "ram": Demo.curve(62, swing: 3, phase: 0),
+                       "gpu": Demo.curve(27, swing: 9, phase: 2), "temp": Demo.curve(46, swing: 5, phase: 3),
+                       "down": Demo.curve(2_400_000, swing: 1_100_000, phase: 0.5),
+                       "up": Demo.curve(180_000, swing: 160_000, phase: 2)]
+            return
+        }
         tick()
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }

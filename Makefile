@@ -22,6 +22,8 @@ app: build/$(APP_NAME)
 	cp Resources/Info.plist $(APP)/Contents/Info.plist
 	cp Resources/claude-usage.sh $(APP)/Contents/Resources/claude-usage.sh
 	chmod +x $(APP)/Contents/Resources/claude-usage.sh
+	cp Resources/AppIcon.icns $(APP)/Contents/Resources/AppIcon.icns
+	cp -R Resources/en.lproj Resources/pt-BR.lproj $(APP)/Contents/Resources/
 	@if security find-identity -p codesigning | grep -q "$(SIGN_ID)"; then \
 		codesign --force --sign "$(SIGN_ID)" --identifier $(BUNDLE_ID) $(APP); \
 	else \

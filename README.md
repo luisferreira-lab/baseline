@@ -1,5 +1,9 @@
 # Baseline
 
+![The Baseline strip along the bottom of the screen, with two enlarged views of its widgets](docs/hero.png)
+
+<sub>Rendered by the app with sample data (`--demo`), over an illustrated background.</sub>
+
 A thin strip of **live widgets along the bottom edge of your Mac's screen**. It
 spans the full width, sits in a single row, and slides away when a window needs
 the space. Touch the bottom edge with the pointer to bring it back.
@@ -12,7 +16,7 @@ which turns the edges of the trackpad into controls.
 | Widget | What it does |
 |---|---|
 | Clock | Dot matrix or neon style, four colors |
-| Weather | Current conditions for a city you choose |
+| Weather | Current conditions for a city you choose, in °C or °F |
 | Day strip | Today and the next four days; click to open the day in Calendar |
 | Agenda | Next two events today; click to join the meeting or open Calendar |
 | Focus timer | 25, 50 or 90 minutes; survives sleep and relaunch |
@@ -26,7 +30,9 @@ which turns the edges of the trackpad into controls.
 | Trash | Open it, drop files on it, or empty it |
 
 Right-click a widget for its options, or right-click the strip to add widgets.
-Drag to reorder. The interface is in Brazilian Portuguese.
+Drag to reorder. The interface is in English and Brazilian Portuguese, following the
+system language. With more than one display, each gets its own strip; turn off
+**Show on every display** to keep only the main one.
 
 ## Requirements
 - macOS 14 or later (developed and tested on Apple Silicon, macOS 26.6)
@@ -41,9 +47,8 @@ Other targets: `make app` (builds `build/Baseline.app`), `make install`, `make c
 
 ## Living with windows and the Dock
 Only the system Dock can reserve screen space on macOS, so Baseline has to get
-out of the way instead. Right-click the strip and use **Quando uma janela
-encostar** ("When a window touches it") to hide the strip (default), keep it
-behind windows, or keep it on top.
+out of the way instead. Right-click the strip and use **When a window touches it**
+to hide the strip (default), keep it behind windows, or keep it on top.
 
 The Dock uses the same edge. Hide it (`Option + Command + D`) and move it to one
 side in System Settings > Desktop & Dock.
@@ -104,6 +109,6 @@ Baseline é uma faixa fina de widgets na borda de baixo da tela do Mac, de ponta
 ponta e em uma linha só: relógio, clima, dias, agenda, foco, sons, música,
 sensores do sistema, apps e lixeira. Ela some quando uma janela chega nela e volta
 quando você encosta o mouse na borda. Requer macOS 14+ e as Command Line Tools
-(sem Xcode). Use `make check` para validar e `make run` para instalar. Atenção: a
+(sem Xcode). A interface segue o idioma do sistema, em português ou inglês. Use `make check` para validar e `make run` para instalar. Atenção: a
 temperatura usa funções privadas da Apple, que podem quebrar em atualizações do
 macOS.

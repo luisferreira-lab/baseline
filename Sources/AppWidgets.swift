@@ -56,15 +56,15 @@ struct AppsWidget: View {
                 }
                 .buttonStyle(.plain).help(name).accessibilityLabel(name)
                 .contextMenu {
-                    Button("Remover \(name) da barra") {
+                    Button(tr("Remover \(name) da barra", "Remove \(name) from the strip")) {
                         store.set(item.id, option: "apps",
                                   to: Self.list(item).filter { $0 != app.id }.joined(separator: "\n"))
                     }
-                    Button("Adicionar app…") { Self.add(item, store) }
+                    Button(tr("Adicionar app…", "Add app…")) { Self.add(item, store) }
                 }
             }
             if apps.isEmpty {
-                SetupTile(symbol: "plus.app", title: "Apps fixos", detail: "Adicionar app") { Self.add(item, store) }
+                SetupTile(symbol: "plus.app", title: tr("Apps fixos", "Pinned apps"), detail: tr("Adicionar app", "Add app")) { Self.add(item, store) }
             }
         }
     }
@@ -74,7 +74,7 @@ struct AppsWidget: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
-        panel.prompt = "Adicionar"
+        panel.prompt = tr("Adicionar", "Add")
         NSApplication.shared.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK else { return }
         var all = list(item)
@@ -96,14 +96,14 @@ struct TrashWidget: View {
                 .font(.system(size: 16)).foregroundStyle(.white)
                 .frame(width: 20, height: 32).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("Lixeira").accessibilityLabel("Lixeira")
+        .buttonStyle(.plain).help(tr("Lixeira", "Trash")).accessibilityLabel(tr("Lixeira", "Trash"))
         .onDrop(of: [.fileURL], isTargeted: $hovering) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url, url.isFileURL else { return }
                     NSWorkspace.shared.recycle([url]) { _, error in
                         guard let error else { return }
-                        DispatchQueue.main.async { Ask.warn("Não foi possível mover para a Lixeira", error.localizedDescription) }
+                        DispatchQueue.main.async { Ask.warn(tr("Não foi possível mover para a Lixeira", "Could not move to the Trash"), error.localizedDescription) }
                     }
                 }
             }
@@ -112,11 +112,11 @@ struct TrashWidget: View {
     }
 
     static func empty() {
-        guard Ask.confirm("Esvaziar a Lixeira?", info: "Os itens serão apagados e não poderão ser recuperados.",
-                          action: "Esvaziar") else { return }
+        guard Ask.confirm(tr("Esvaziar a Lixeira?", "Empty the Trash?"), info: tr("Os itens serão apagados e não poderão ser recuperados.", "The items will be deleted and cannot be recovered."),
+                          action: tr("Esvaziar", "Empty")) else { return }
         Task { @MainActor in
             if await Script.run("tell application \"Finder\" to if (count of items of trash) > 0 then empty trash") == nil {
-                Ask.warn("A Lixeira não foi esvaziada", "Permita que o Baseline controle o Finder em Ajustes, Privacidade e Segurança, Automação.")
+                Ask.warn(tr("A Lixeira não foi esvaziada", "The Trash was not emptied"), tr("Permita que o Baseline controle o Finder em Ajustes, Privacidade e Segurança, Automação.", "Allow Baseline to control Finder in Settings, Privacy & Security, Automation."))
             }
         }
     }
@@ -146,11 +146,11 @@ struct ClaudeUsage: Codable, Equatable {
 }
 
 struct ClaudeWidget: View {
-    @State private var usage = ClaudeUsage.load()
+    @State private var usage = Demo.on ? Demo.usage : ClaudeUsage.load()
     private let timer = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     static func renews(_ at: Double?, now: Double) -> String {
-        guard let at, at > now else { return "renovado" }
+        guard let at, at > now else { return tr("renovado", "renewed") }
         let h = Int((at - now) / 3600)
         if h >= 24 { return "\(h / 24) d" }
         return h >= 1 ? "\(h) h" : "\(max(1, Int((at - now) / 60))) min"
@@ -162,22 +162,22 @@ struct ClaudeWidget: View {
                 let now = Date().timeIntervalSince1970
                 let old = now - usage.saved > 3600
                 HStack(spacing: 5) {
-                    gauge("Sessão", "5 h", usage.rate_limits.five_hour, now)
-                    gauge("Semana", "7 d", usage.rate_limits.seven_day, now)
+                    gauge(tr("Sessão", "Session"), "5 h", usage.rate_limits.five_hour, now)
+                    gauge(tr("Semana", "Week"), "7 d", usage.rate_limits.seven_day, now)
                 }
                 .opacity(old ? 0.55 : 1)
-                .help("Lido " + Date(timeIntervalSince1970: usage.saved).formatted(date: .abbreviated, time: .shortened))
+                .help(tr("Lido ", "Read ") + Date(timeIntervalSince1970: usage.saved).formatted(date: .abbreviated, time: .shortened))
             } else {
-                SetupTile(symbol: "gauge.with.dots.needle.33percent", title: "Uso do Claude", detail: "Como conectar") {
-                    Ask.warn("Conectar ao Claude Code", """
-                    No Claude Code, peça: “configure minha statusline para usar o script \
-                    ~/Applications/Baseline.app/Contents/Resources/claude-usage.sh”. Os números aparecem depois da primeira resposta.
-                    """)
+                SetupTile(symbol: "gauge.with.dots.needle.33percent", title: tr("Uso do Claude", "Claude usage"), detail: tr("Como conectar", "How to connect")) {
+                    let script = "~/Applications/Baseline.app/Contents/Resources/claude-usage.sh"
+                    Ask.warn(tr("Conectar ao Claude Code", "Connect to Claude Code"),
+                             tr("No Claude Code, peça: “configure minha statusline para usar o script \(script)”. Os números aparecem depois da primeira resposta.",
+                                "In Claude Code, ask: “set my status line to \(script)”. The numbers appear after the first response."))
                 }
             }
         }
         .foregroundStyle(.white)
-        .onReceive(timer) { _ in usage = ClaudeUsage.load() }
+        .onReceive(timer) { _ in if !Demo.on { usage = ClaudeUsage.load() } }
     }
 
     private func gauge(_ name: String, _ short: String, _ w: ClaudeUsage.Window?, _ now: Double) -> some View {
@@ -188,7 +188,7 @@ struct ClaudeWidget: View {
                 Text(short).font(.system(size: 7, weight: .semibold)).foregroundStyle(Palette.quiet)
             }
         }
-        .help("\(name): renova em \(Self.renews(w?.resets_at, now: now))")
+        .help(name + tr(": renova em ", ": renews in ") + Self.renews(w?.resets_at, now: now))
         .accessibilityElement(children: .combine)
     }
 }

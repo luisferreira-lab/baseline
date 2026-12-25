@@ -16,9 +16,9 @@ struct DaysWidget: View {
                     ForEach(Array(Self.days(from: context.date).enumerated()), id: \.offset) { i, day in
                         Button { Self.open(day) } label: {
                             VStack(spacing: -1) {
-                                Text(day.formatted(.dateTime.weekday(.abbreviated)).replacingOccurrences(of: ".", with: ""))
+                                Text(day.formatted(.dateTime.weekday(.abbreviated).locale(Lang.locale)).replacingOccurrences(of: ".", with: ""))
                                     .font(.system(size: 8, weight: .medium))
-                                Text(day.formatted(.dateTime.day())).font(.system(size: 12, weight: .bold))
+                                Text(day.formatted(.dateTime.day().locale(Lang.locale))).font(.system(size: 12, weight: .bold))
                             }
                             .frame(width: 25, height: 27)
                             .foregroundStyle(i == 0 ? Color.black.opacity(0.85) : .white)
@@ -27,7 +27,7 @@ struct DaysWidget: View {
                         .buttonStyle(.plain)
                     }
                 }
-            .help(context.date.formatted(.dateTime.month(.wide).year()))
+            .help(context.date.formatted(.dateTime.month(.wide).year().locale(Lang.locale)))
             .foregroundStyle(.white)
         }
     }
@@ -54,10 +54,17 @@ struct DaysWidget: View {
 
 // MARK: Agenda
 
+struct Meeting {
+    let title: String
+    let start: Date
+    let color: Color
+    let link: URL?
+}
+
 @MainActor
 final class Agenda: ObservableObject {
     static let shared = Agenda()
-    @Published private(set) var events: [EKEvent] = []
+    @Published private(set) var events: [Meeting] = []
     @Published private(set) var allowed = false
     private let store = EKEventStore()
 
@@ -69,6 +76,7 @@ final class Agenda: ObservableObject {
     }
 
     func reload() {
+        if Demo.on { allowed = true; events = Demo.events; return }
         allowed = EKEventStore.authorizationStatus(for: .event) == .fullAccess
         guard allowed else { return }
         let now = Date()
@@ -76,6 +84,9 @@ final class Agenda: ObservableObject {
         events = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
             .filter { !$0.isAllDay && $0.endDate > now && $0.status != .canceled }
             .sorted { $0.startDate < $1.startDate }
+            .map { Meeting(title: $0.title ?? tr("Sem título", "Untitled"), start: $0.startDate,
+                           color: Color(cgColor: $0.calendar.cgColor),
+                           link: AgendaWidget.meeting([$0.url?.absoluteString, $0.location, $0.notes])) }
     }
 
     func ask() {
@@ -118,23 +129,23 @@ struct AgendaWidget: View {
     var body: some View {
         Group {
             if !agenda.allowed {
-                SetupTile(symbol: "calendar", title: "Agenda de hoje", detail: "Clique para permitir") { agenda.ask() }
+                SetupTile(symbol: "calendar", title: tr("Agenda de hoje", "Today's agenda"), detail: tr("Clique para permitir", "Click to allow")) { agenda.ask() }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     if agenda.events.isEmpty {
-                        Button("Nada mais hoje") { Self.openCalendar() }.buttonStyle(.plain)
+                        Button(tr("Nada mais hoje", "Nothing else today")) { Self.openCalendar() }.buttonStyle(.plain)
                     }
                     ForEach(Array(agenda.events.prefix(2).enumerated()), id: \.offset) { _, e in
                         Button {
-                            if let url = Self.meeting([e.url?.absoluteString, e.location, e.notes]) {
+                            if let url = e.link {
                                 NSWorkspace.shared.open(url)
                             } else { Self.openCalendar() }
                         } label: {
                             HStack(spacing: 5) {
-                                Circle().fill(Color(cgColor: e.calendar.cgColor)).frame(width: 6, height: 6)
-                                Text(e.title ?? "Sem título").lineLimit(1)
+                                Circle().fill(e.color).frame(width: 6, height: 6)
+                                Text(e.title).lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text(e.startDate, format: .dateTime.hour().minute()).monospacedDigit()
+                                Text(e.start, format: .dateTime.hour().minute().locale(Lang.locale)).monospacedDigit()
                                     .foregroundStyle(Palette.quiet)
                             }
                             .contentShape(Rectangle())
@@ -154,7 +165,7 @@ struct AgendaWidget: View {
 
 @MainActor
 final class FocusTimer: ObservableObject {
-    static let shared = FocusTimer()
+    static let shared = FocusTimer(defaults: Demo.on ? nil : .standard)
     /// Hora de término: continua certa depois de o Mac dormir ou o app reabrir.
     @Published private(set) var end: Date? { didSet { save() } }
     @Published private(set) var paused: Double? { didSet { save() } }
@@ -198,8 +209,8 @@ final class FocusTimer: ObservableObject {
 
     private func notify(in seconds: Double) {
         let content = UNMutableNotificationContent()
-        content.title = "Foco concluído"
-        content.body = "Hora de uma pausa."
+        content.title = tr("Foco concluído", "Focus session done")
+        content.body = tr("Hora de uma pausa.", "Time for a break.")
         content.sound = .default
         let request = UNNotificationRequest(identifier: "foco", content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false))
@@ -214,8 +225,8 @@ struct FocusWidget: View {
     let item: BarItem
     @ObservedObject private var timer = FocusTimer.shared
 
-    static let length = WidgetOption(id: "minutos", name: "Duração", choices: [
-        .init(id: "50", name: "50 minutos"), .init(id: "25", name: "25 minutos"), .init(id: "90", name: "90 minutos")
+    static let length = WidgetOption(id: "minutos", name: tr("Duração", "Length"), choices: [
+        .init(id: "50", name: tr("50 minutos", "50 minutes")), .init(id: "25", name: tr("25 minutos", "25 minutes")), .init(id: "90", name: tr("90 minutos", "90 minutes"))
     ])
 
     var body: some View {
@@ -226,15 +237,15 @@ struct FocusWidget: View {
             let s = Int(left.rounded(.up))
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(timer.end != nil && left == 0 ? "Concluído" : "Foco")
+                    Text(timer.end != nil && left == 0 ? tr("Concluído", "Done") : tr("Foco", "Focus"))
                         .font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.quiet)
                     Text(String(format: "%02d:%02d", s / 60, s % 60))
                         .font(.system(size: 14, weight: .bold)).monospacedDigit()
                 }
                 RoundButton(symbol: running ? "pause.fill" : "play.fill",
-                            label: running ? "Pausar foco" : "Iniciar foco", color: Palette.blue) { timer.toggle(total) }
+                            label: running ? tr("Pausar foco", "Pause focus") : tr("Iniciar foco", "Start focus"), color: Palette.blue) { timer.toggle(total) }
                 if timer.end != nil || timer.paused != nil {
-                    RoundButton(symbol: "arrow.counterclockwise", label: "Zerar foco",
+                    RoundButton(symbol: "arrow.counterclockwise", label: tr("Zerar foco", "Reset focus"),
                                 color: .white.opacity(0.7), size: 16) { timer.reset() }
                 }
             }
@@ -271,7 +282,7 @@ enum WeatherAPI {
     static func find(_ city: String) async throws -> Place? {
         struct Answer: Codable { let results: [Place]? }
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        c.queryItems = [.init(name: "name", value: city), .init(name: "count", value: "1"), .init(name: "language", value: "pt")]
+        c.queryItems = [.init(name: "name", value: city), .init(name: "count", value: "1"), .init(name: "language", value: tr("pt", "en"))]
         let (data, _) = try await URLSession.shared.data(from: c.url!)
         return try JSONDecoder().decode(Answer.self, from: data).results?.first
     }
@@ -293,6 +304,16 @@ struct WeatherWidget: View {
     let store: BarStore
     @State private var weather: Weather?
 
+    /// A primeira opção é o padrão, então ela depende da região do Mac.
+    static let unit = WidgetOption(id: "unidade", name: tr("Unidade", "Unit"),
+        choices: Locale.current.measurementSystem == .us
+            ? [.init(id: "f", name: "Fahrenheit"), .init(id: "c", name: "Celsius")]
+            : [.init(id: "c", name: "Celsius"), .init(id: "f", name: "Fahrenheit")])
+
+    static func degrees(_ celsius: Double, _ unit: String) -> String {
+        "\(Int((unit == "f" ? celsius * 9 / 5 + 32 : celsius).rounded()))°"
+    }
+
     private var key: String? {
         guard let lat = item.options["lat"], let lon = item.options["lon"] else { return nil }
         return lat + "," + lon
@@ -305,7 +326,7 @@ struct WeatherWidget: View {
                     Image(systemName: weather?.symbol ?? "cloud.fill").symbolRenderingMode(.multicolor)
                         .font(.system(size: 14))
                     VStack(alignment: .leading, spacing: -1) {
-                        Text(weather.map { "\(Int($0.temperature.rounded()))°" } ?? "–").font(.system(size: 13, weight: .bold))
+                        Text(weather.map { Self.degrees($0.temperature, Self.unit.value(in: item)) } ?? "–").font(.system(size: 13, weight: .bold))
                         Text(city).font(.system(size: 8, weight: .medium)).foregroundStyle(Palette.quiet)
                             .lineLimit(1).frame(maxWidth: 60, alignment: .leading).fixedSize()
                     }
@@ -313,13 +334,14 @@ struct WeatherWidget: View {
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
             } else {
-                SetupTile(symbol: "cloud.sun.fill", title: "Clima", detail: "Escolher cidade") {
+                SetupTile(symbol: "cloud.sun.fill", title: tr("Clima", "Weather"), detail: tr("Escolher cidade", "Choose city")) {
                     Self.choose(item, store)
                 }
             }
         }
         .task(id: key) {
             guard let lat = item.options["lat"], let lon = item.options["lon"], let key else { return }
+            if Demo.on { weather = Demo.weather; return }
             let saved = "clima." + key
             weather = UserDefaults.standard.data(forKey: saved).flatMap { try? JSONDecoder().decode(Weather.self, from: $0) }
             while !Task.isCancelled {
@@ -335,17 +357,17 @@ struct WeatherWidget: View {
     }
 
     @MainActor static func choose(_ item: BarItem, _ store: BarStore) {
-        guard let name = Ask.text("Cidade do clima", info: "A previsão vem do Open-Meteo. A barra não usa a sua localização.",
-                                  placeholder: "Nome da cidade") else { return }
+        guard let name = Ask.text(tr("Cidade do clima", "Weather city"), info: tr("A previsão vem do Open-Meteo. A barra não usa a sua localização.", "The forecast comes from Open-Meteo. Baseline does not use your location."),
+                                  placeholder: tr("Nome da cidade", "City name")) else { return }
         Task { @MainActor in
             do {
                 guard let p = try await WeatherAPI.find(name) else {
-                    Ask.warn("Cidade não encontrada", "Confira o nome e tente de novo.")
+                    Ask.warn(tr("Cidade não encontrada", "City not found"), tr("Confira o nome e tente de novo.", "Check the name and try again."))
                     return
                 }
                 store.set(item.id, options: ["cidade": p.name, "lat": String(p.latitude), "lon": String(p.longitude)])
             } catch {
-                Ask.warn("Não foi possível buscar a cidade", error.localizedDescription)
+                Ask.warn(tr("Não foi possível buscar a cidade", "Could not look up the city"), error.localizedDescription)
             }
         }
     }

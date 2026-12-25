@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
@@ -27,23 +28,56 @@ enum BaselineApp {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var panel: BarPanel?
+    private let store = BarStore(defaults: Demo.on ? nil : .standard)
+    private var panels: [CGDirectDisplayID: BarPanel] = [:]
+    private var watch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let panel = BarPanel(store: BarStore())
-        self.panel = panel
-        panel.orderFrontRegardless()
+        if Demo.on {
+            store.items = Demo.items
+            store.mode = .above
+            store.allScreens = false
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(syncScreens),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        syncScreens()
+        // @Published avisa antes de gravar; a volta pelo main lê o valor já novo.
+        watch = store.$allScreens.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncScreens() }
+        }
 
         // --report <arquivo.png>: salva uma imagem da barra e um .json com as leituras.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--report"), i + 1 < args.count {
             let path = args[i + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
-                panel.savePhoto(to: path)
-                Task { @MainActor in
-                    _ = await SelfTest.run(reportTo: path.replacingOccurrences(of: ".png", with: ".json"))
-                }
-            }
+            Task { @MainActor in await report(to: path) }
         }
+    }
+
+    /// Uma barra por tela, acompanhando monitores ligados e desligados.
+    @objc private func syncScreens() {
+        let screens = store.allScreens ? NSScreen.screens : Array(NSScreen.screens.prefix(1))
+        let ids = screens.compactMap(\.displayID)
+        for (id, panel) in panels where !ids.contains(id) {
+            panel.shutDown()
+            panels[id] = nil
+        }
+        for id in ids where panels[id] == nil {
+            let panel = BarPanel(store: store, displayID: id)
+            panels[id] = panel
+            panel.orderFrontRegardless()
+        }
+        BarMetrics.main = ids.first.flatMap { panels[$0]?.metrics }
+    }
+
+    private func report(to path: String) async {
+        try? await Task.sleep(for: .seconds(Demo.on ? 2 : 9))
+        guard let panel = NSScreen.screens.first?.displayID.flatMap({ panels[$0] }) else { return }
+        panel.savePhoto(to: path)
+        if Demo.on { exit(0) }
+        let hidden = panel.metrics.hidden
+        try? await Task.sleep(for: .seconds(6))
+        _ = await SelfTest.run(reportTo: path.replacingOccurrences(of: ".png", with: ".json"),
+                               extra: ["hiddenAtPhoto": hidden, "hiddenLater": panel.metrics.hidden, "strips": panels.count])
     }
 }

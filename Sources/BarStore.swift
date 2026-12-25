@@ -16,6 +16,7 @@ final class BarStore: ObservableObject {
     /// O que a barra faz quando uma janela chega nela.
     enum Mode: String { case hide = "esconder", behind = "atras", above = "acima" }
     @Published var mode: Mode { didSet { defaults?.set(mode.rawValue, forKey: "modo") } }
+    @Published var allScreens: Bool { didSet { defaults?.set(!allScreens, forKey: "soPrincipal") } }
     private let defaults: UserDefaults?
 
     static let full: [BarItem] = [
@@ -29,6 +30,7 @@ final class BarStore: ObservableObject {
     /// Sem defaults, a barra fica só na memória (usado no autoteste).
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
+        allScreens = !(defaults?.bool(forKey: "soPrincipal") ?? false)
         mode = defaults?.string(forKey: "modo").flatMap(Mode.init(rawValue:)) ?? .hide
         if let data = defaults?.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([BarItem].self, from: data) {

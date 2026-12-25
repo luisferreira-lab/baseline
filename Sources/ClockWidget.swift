@@ -3,15 +3,15 @@ import SwiftUI
 struct ClockWidget: View {
     let item: BarItem
 
-    static let style = WidgetOption(id: "estilo", name: "Estilo", choices: [
-        .init(id: "matriz", name: "Matriz de pontos"),
+    static let style = WidgetOption(id: "estilo", name: tr("Estilo", "Style"), choices: [
+        .init(id: "matriz", name: tr("Matriz de pontos", "Dot matrix")),
         .init(id: "neon", name: "Neon")
     ])
-    static let tint = WidgetOption(id: "cor", name: "Cor", choices: [
-        .init(id: "azul", name: "Azul"),
+    static let tint = WidgetOption(id: "cor", name: tr("Cor", "Color"), choices: [
+        .init(id: "azul", name: tr("Azul", "Blue")),
         .init(id: "coral", name: "Coral"),
-        .init(id: "verde", name: "Verde"),
-        .init(id: "branco", name: "Branco")
+        .init(id: "verde", name: tr("Verde", "Green")),
+        .init(id: "branco", name: tr("Branco", "White"))
     ])
 
     private var color: Color {
@@ -25,7 +25,7 @@ struct ClockWidget: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let time = Self.text(context.date)
+            let time = Demo.on ? "09:41" : Self.text(context.date)
             Group {
                 if Self.style.value(in: item) == "neon" {
                     NeonTime(time: time, color: color)
@@ -34,7 +34,7 @@ struct ClockWidget: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Relógio, \(time)")
+            .accessibilityLabel(tr("Relógio", "Clock") + ", " + time)
         }
     }
 

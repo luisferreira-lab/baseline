@@ -15,16 +15,19 @@ Thanks for helping out! Baseline is a small project; keep changes focused.
 - Widgets are 34 points tall and share one row; keep them narrow.
 - Ask for a permission only when the user clicks the widget that needs it.
 - Look up private functions with `dlopen`/`dlsym`, and work without them.
+- Interface text goes through `tr("português", "English")` in `Sources/Lang.swift`.
 - Match the surrounding style; no new dependencies without discussion.
 
 ## Debugging
 - `open ~/Applications/Baseline.app --args --report /tmp/baseline.png` saves an
   image of the strip and a `.json` with its readings after about 10 seconds. The
   image can show your agenda and music, so look at it before sharing.
+- `open -n ~/Applications/Baseline.app --args --demo -idioma en --report "$PWD/demo.png"`
+  renders the strip with sample data, safe to share.
+- Force a language: `defaults write local.luis.baseline idioma en` (or `pt`).
 - Settings: `defaults read local.luis.baseline`.
 
 ## Ideas
-- An app icon.
-- UI translation to English.
 - Now playing for other players.
-- More than one display.
+- More interface languages.
+- Different widgets on each display.

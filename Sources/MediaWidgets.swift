@@ -91,12 +91,12 @@ struct SoundWidget: View {
     let store: BarStore
     @ObservedObject private var player = SoundPlayer.shared
 
-    static let sound = WidgetOption(id: "som", name: "Som", choices: [
-        .init(id: "chuva", name: "Chuva"), .init(id: "mar", name: "Mar"),
-        .init(id: "fogo", name: "Fogueira"), .init(id: "vento", name: "Vento")
+    static let sound = WidgetOption(id: "som", name: tr("Som", "Sound"), choices: [
+        .init(id: "chuva", name: tr("Chuva", "Rain")), .init(id: "mar", name: tr("Mar", "Sea")),
+        .init(id: "fogo", name: tr("Fogueira", "Campfire")), .init(id: "vento", name: tr("Vento", "Wind"))
     ])
     static let volume = WidgetOption(id: "volume", name: "Volume", choices: [
-        .init(id: "medio", name: "Médio"), .init(id: "baixo", name: "Baixo"), .init(id: "alto", name: "Alto")
+        .init(id: "medio", name: tr("Médio", "Medium")), .init(id: "baixo", name: tr("Baixo", "Low")), .init(id: "alto", name: tr("Alto", "High"))
     ])
 
     var body: some View {
@@ -106,14 +106,14 @@ struct SoundWidget: View {
         HStack(spacing: 6) {
             Button { store.set(item.id, option: "som", to: next.id) } label: {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Som").font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.quiet)
+                    Text(tr("Som", "Sound")).font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.quiet)
                     Text(Self.sound.choices[i].name).font(.system(size: 12, weight: .bold))
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Clique para trocar para \(next.name)")
+            .buttonStyle(.plain).help(tr("Clique para trocar para ", "Click to switch to ") + next.name)
             RoundButton(symbol: player.playing ? "pause.fill" : "play.fill",
-                        label: player.playing ? "Parar som" : "Tocar som", color: Palette.violet) {
+                        label: player.playing ? tr("Parar som", "Stop sound") : tr("Tocar som", "Play sound"), color: Palette.violet) {
                 player.set(id, volume: level)
                 player.toggle()
             }
@@ -156,7 +156,14 @@ final class NowPlaying: ObservableObject {
     @Published private(set) var connected = UserDefaults.standard.bool(forKey: "musica.conectada")
     private var loop: Task<Void, Never>?
 
-    private init() { if connected { start() } }
+    private init() {
+        if Demo.on {
+            connected = true
+            track = Demo.track
+        } else if connected {
+            start()
+        }
+    }
 
     private static func running() -> String? {
         for (id, name) in [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")]
@@ -218,9 +225,9 @@ struct MusicWidget: View {
 
     var body: some View {
         if !music.connected {
-            SetupTile(symbol: "music.note", title: "Tocando agora", detail: "Conectar ao Spotify ou Música") { music.connect() }
+            SetupTile(symbol: "music.note", title: tr("Tocando agora", "Now playing"), detail: tr("Conectar ao Spotify ou Música", "Connect to Spotify or Music")) { music.connect() }
         } else if music.refused {
-            SetupTile(symbol: "music.note", title: "Sem permissão", detail: "Abrir Ajustes de Automação") {
+            SetupTile(symbol: "music.note", title: tr("Sem permissão", "Not allowed"), detail: tr("Abrir Ajustes de Automação", "Open Automation settings")) {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
             }
         } else if let t = music.track {
@@ -240,13 +247,13 @@ struct MusicWidget: View {
                         }
                 }
                 .lineLimit(1).frame(width: 90, alignment: .leading)
-                control("backward.fill", "Faixa anterior", "previous track")
-                control(t.playing ? "pause.fill" : "play.fill", t.playing ? "Pausar" : "Tocar", "playpause")
-                control("forward.fill", "Próxima faixa", "next track")
+                control("backward.fill", tr("Faixa anterior", "Previous track"), "previous track")
+                control(t.playing ? "pause.fill" : "play.fill", t.playing ? tr("Pausar", "Pause") : tr("Tocar", "Play"), "playpause")
+                control("forward.fill", tr("Próxima faixa", "Next track"), "next track")
             }
             .foregroundStyle(.white)
         } else {
-            Label("Nada tocando", systemImage: "music.note")
+            Label(tr("Nada tocando", "Nothing playing"), systemImage: "music.note")
                 .font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.quiet)
         }
     }

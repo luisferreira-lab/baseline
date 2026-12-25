@@ -43,8 +43,8 @@ enum Ask {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.placeholderString = placeholder
         alert.accessoryView = field
-        alert.addButton(withTitle: "Salvar")
-        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: tr("Salvar", "Save"))
+        alert.addButton(withTitle: tr("Cancelar", "Cancel"))
         alert.window.initialFirstResponder = field
         NSApplication.shared.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
@@ -57,7 +57,7 @@ enum Ask {
         alert.messageText = title
         alert.informativeText = info
         alert.addButton(withTitle: action).hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: tr("Cancelar", "Cancel"))
         NSApplication.shared.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn
     }

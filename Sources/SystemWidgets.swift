@@ -74,7 +74,7 @@ struct MetricWidget: View {
     @ObservedObject private var monitor = SystemMonitor.shared
 
     static let look = WidgetOption(id: "visual", name: "Visual", choices: [
-        .init(id: "linha", name: "Linha"), .init(id: "anel", name: "Anel")
+        .init(id: "linha", name: tr("Linha", "Line")), .init(id: "anel", name: tr("Anel", "Ring"))
     ])
 
     private var value: Double? {
@@ -95,9 +95,9 @@ struct MetricWidget: View {
     private static var thermalLevel: String {
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: "normal"
-        case .fair: "morno"
-        case .serious: "quente"
-        case .critical: "crítico"
+        case .fair: tr("morno", "warm")
+        case .serious: tr("quente", "hot")
+        case .critical: tr("crítico", "critical")
         @unknown default: "–"
         }
     }
@@ -139,7 +139,7 @@ struct NetworkWidget: View {
 
     static func speed(_ bytes: Double) -> String {
         if bytes >= 1_000_000 {
-            return (bytes / 1_000_000).formatted(.number.precision(.fractionLength(1))) + " MB/s"
+            return (bytes / 1_000_000).formatted(.number.precision(.fractionLength(1)).locale(Lang.locale)) + " MB/s"
         }
         return "\(Int((bytes / 1000).rounded())) KB/s"
     }
@@ -172,13 +172,13 @@ struct TopAppsWidget: View {
     let item: BarItem
     @ObservedObject private var monitor = SystemMonitor.shared
 
-    static let order = WidgetOption(id: "ordem", name: "Ordenar por", choices: [
-        .init(id: "cpu", name: "CPU"), .init(id: "memoria", name: "Memória")
+    static let order = WidgetOption(id: "ordem", name: tr("Ordenar por", "Sort by"), choices: [
+        .init(id: "cpu", name: "CPU"), .init(id: "memoria", name: tr("Memória", "Memory"))
     ])
 
     static func memory(_ bytes: UInt64) -> String {
         let mb = Double(bytes) / 1_048_576
-        return mb >= 1024 ? (mb / 1024).formatted(.number.precision(.fractionLength(1))) + " GB" : "\(Int(mb)) MB"
+        return mb >= 1024 ? (mb / 1024).formatted(.number.precision(.fractionLength(1)).locale(Lang.locale)) + " GB" : "\(Int(mb)) MB"
     }
 
     var body: some View {

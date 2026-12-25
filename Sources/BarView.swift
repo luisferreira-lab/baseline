@@ -11,7 +11,7 @@ struct BarView: View {
     var body: some View {
         SpreadRow(minWidth: metrics.width) {
             if store.items.isEmpty {
-                Text("Clique com o botão direito para adicionar um widget")
+                Text(tr("Clique com o botão direito para adicionar um widget", "Right-click to add a widget"))
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 12)
                     .frame(height: BarMetrics.tile)
@@ -40,7 +40,7 @@ struct BarView: View {
         .scaleEffect(metrics.scale)
         .frame(width: metrics.width, height: BarMetrics.height)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Glass())
+        .background { if Demo.on { Color(red: 0.07, green: 0.11, blue: 0.14) } else { Glass() } }
         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.16)).frame(height: 1) }
         .contentShape(Rectangle())
         .contextMenu { barMenu }
@@ -77,31 +77,32 @@ struct BarView: View {
             Button(action.name) { action.run(item, store) }
         }
         if !kind.options.isEmpty || !kind.actions.isEmpty { Divider() }
-        Button("Mover para a esquerda") { store.nudge(item.id, by: -1) }
-        Button("Mover para a direita") { store.nudge(item.id, by: 1) }
-        Button("Remover \(kind.name.lowercased())") { store.remove(item.id) }
+        Button(tr("Mover para a esquerda", "Move left")) { store.nudge(item.id, by: -1) }
+        Button(tr("Mover para a direita", "Move right")) { store.nudge(item.id, by: 1) }
+        Button(tr("Remover ", "Remove ") + kind.name.lowercased()) { store.remove(item.id) }
         Divider()
         barMenu
     }
 
     @ViewBuilder
     private var barMenu: some View {
-        Menu("Adicionar") {
+        Menu(tr("Adicionar", "Add")) {
             ForEach(Catalog.all) { kind in
                 Button(kind.name) { store.add(kind.id) }
             }
         }
-        Picker("Quando uma janela encostar", selection: $store.mode) {
-            Text("Esconder a barra").tag(BarStore.Mode.hide)
-            Text("Ficar atrás das janelas").tag(BarStore.Mode.behind)
-            Text("Ficar por cima").tag(BarStore.Mode.above)
+        Picker(tr("Quando uma janela encostar", "When a window touches it"), selection: $store.mode) {
+            Text(tr("Esconder a barra", "Hide the strip")).tag(BarStore.Mode.hide)
+            Text(tr("Ficar atrás das janelas", "Stay behind windows")).tag(BarStore.Mode.behind)
+            Text(tr("Ficar por cima", "Stay on top")).tag(BarStore.Mode.above)
         }
-        Toggle("Abrir junto com o Mac", isOn: Binding(
+        Toggle(tr("Mostrar em todas as telas", "Show on every display"), isOn: $store.allScreens)
+        Toggle(tr("Abrir junto com o Mac", "Open at login"), isOn: Binding(
             get: { LoginItem.isOn },
             set: { LoginItem.set($0) }
         ))
         Divider()
-        Button("Sair do Baseline") { NSApplication.shared.terminate(nil) }
+        Button(tr("Sair do Baseline", "Quit Baseline")) { NSApplication.shared.terminate(nil) }
     }
 }
 
@@ -154,7 +155,7 @@ enum LoginItem {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Não foi possível mudar a abertura automática"
+            alert.messageText = tr("Não foi possível mudar a abertura automática", "Could not change the login setting")
             alert.informativeText = error.localizedDescription
             NSApplication.shared.activate(ignoringOtherApps: true)
             alert.runModal()
