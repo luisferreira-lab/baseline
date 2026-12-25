@@ -1,0 +1,30 @@
+# Contributing to Baseline
+
+Thanks for helping out! Baseline is a small project; keep changes focused.
+
+## Workflow
+1. Fork the repo and create a branch (`git checkout -b my-change`).
+2. Make your change in small, well-described commits (explain the why).
+3. Run `make check`; it must pass. There is no XCTest because only the Command
+   Line Tools are required; new cases go in `Sources/SelfTest.swift`.
+4. Open a pull request describing what changed and how you tested it (macOS
+   version, Mac model).
+
+## Code guidelines
+- One file per widget family, one entry per widget in `Sources/Catalog.swift`.
+- Widgets are 34 points tall and share one row; keep them narrow.
+- Ask for a permission only when the user clicks the widget that needs it.
+- Look up private functions with `dlopen`/`dlsym`, and work without them.
+- Match the surrounding style; no new dependencies without discussion.
+
+## Debugging
+- `open ~/Applications/Baseline.app --args --report /tmp/baseline.png` saves an
+  image of the strip and a `.json` with its readings after about 10 seconds. The
+  image can show your agenda and music, so look at it before sharing.
+- Settings: `defaults read local.luis.baseline`.
+
+## Ideas
+- An app icon.
+- UI translation to English.
+- Now playing for other players.
+- More than one display.

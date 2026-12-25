@@ -1,0 +1,82 @@
+import SwiftUI
+
+/// Encaixe comum dos widgets. Para criar um segmento novo:
+/// 1. escreva a View dele em um arquivo próprio;
+/// 2. acrescente uma entrada em Catalog.all.
+struct WidgetKind: Identifiable {
+    let id: String
+    let name: String
+    var options: [WidgetOption] = []
+    var actions: [WidgetAction] = []
+    var hasTile = true
+    let view: @MainActor (BarItem, BarStore) -> AnyView
+}
+
+struct WidgetAction: Identifiable {
+    var id: String { name }
+    let name: String
+    let run: @MainActor (BarItem, BarStore) -> Void
+}
+
+struct WidgetOption: Identifiable {
+    let id: String
+    let name: String
+    let choices: [Choice]
+
+    struct Choice: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    /// Valor escolhido, ou o primeiro da lista quando nada foi escolhido.
+    func value(in item: BarItem) -> String {
+        if let v = item.options[id], choices.contains(where: { $0.id == v }) { return v }
+        return choices[0].id
+    }
+}
+
+@MainActor
+enum Catalog {
+    static let all: [WidgetKind] = [
+        WidgetKind(id: "relogio", name: "Relógio", options: [ClockWidget.style, ClockWidget.tint],
+                   view: { i, _ in AnyView(ClockWidget(item: i)) }),
+        WidgetKind(id: "clima", name: "Clima",
+                   actions: [WidgetAction(name: "Escolher cidade…") { WeatherWidget.choose($0, $1) }],
+                   view: { i, s in AnyView(WeatherWidget(item: i, store: s)) }),
+        WidgetKind(id: "dias", name: "Faixa de dias", view: { _, _ in AnyView(DaysWidget()) }),
+        WidgetKind(id: "agenda", name: "Agenda de hoje", view: { _, _ in AnyView(AgendaWidget()) }),
+        WidgetKind(id: "foco", name: "Timer de foco", options: [FocusWidget.length],
+                   actions: [WidgetAction(name: "Zerar timer") { _, _ in FocusTimer.shared.reset() }],
+                   view: { i, _ in AnyView(FocusWidget(item: i)) }),
+        WidgetKind(id: "sons", name: "Sons ambiente", options: [SoundWidget.sound, SoundWidget.volume],
+                   view: { i, s in AnyView(SoundWidget(item: i, store: s)) }),
+        WidgetKind(id: "musica", name: "Tocando agora", view: { _, _ in AnyView(MusicWidget()) }),
+        metric(.cpu, "CPU"), metric(.ram, "Memória RAM"), metric(.gpu, "GPU"), metric(.temp, "Temperatura"),
+        WidgetKind(id: "rede", name: "Rede", view: { _, _ in AnyView(NetworkWidget()) }),
+        WidgetKind(id: "proc", name: "Apps que mais consomem", options: [TopAppsWidget.order],
+                   view: { i, _ in AnyView(TopAppsWidget(item: i)) }),
+        WidgetKind(id: "claude", name: "Uso do Claude", view: { _, _ in AnyView(ClaudeWidget()) }),
+        WidgetKind(id: "apps", name: "Apps fixos",
+                   actions: [WidgetAction(name: "Adicionar app…") { AppsWidget.add($0, $1) }],
+                   view: { i, s in AnyView(AppsWidget(item: i, store: s)) }),
+        WidgetKind(id: "lixeira", name: "Lixeira",
+                   actions: [WidgetAction(name: "Esvaziar Lixeira…") { _, _ in TrashWidget.empty() }],
+                   view: { _, _ in AnyView(TrashWidget()) }),
+        WidgetKind(id: "divisoria", name: "Divisória", hasTile: false, view: { _, _ in AnyView(SeparatorWidget()) })
+    ]
+
+    private static func metric(_ m: Metric, _ name: String) -> WidgetKind {
+        WidgetKind(id: m.rawValue, name: name, options: [MetricWidget.look],
+                   view: { i, _ in AnyView(MetricWidget(item: i, metric: m)) })
+    }
+
+    static func kind(_ id: String) -> WidgetKind? { all.first { $0.id == id } }
+}
+
+struct SeparatorWidget: View {
+    var body: some View {
+        Capsule().fill(.white.opacity(0.25))
+            .frame(width: 1, height: 22)
+            .padding(.horizontal, 1)
+    }
+}

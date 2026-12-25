@@ -1,0 +1,109 @@
+# Baseline
+
+A thin strip of **live widgets along the bottom edge of your Mac's screen**. It
+spans the full width, sits in a single row, and slides away when a window needs
+the space. Touch the bottom edge with the pointer to bring it back.
+
+Sibling project of [Outlines](https://github.com/luisferreira-lab/outlines),
+which turns the edges of the trackpad into controls.
+
+## Widgets
+
+| Widget | What it does |
+|---|---|
+| Clock | Dot matrix or neon style, four colors |
+| Weather | Current conditions for a city you choose |
+| Day strip | Today and the next four days; click to open the day in Calendar |
+| Agenda | Next two events today; click to join the meeting or open Calendar |
+| Focus timer | 25, 50 or 90 minutes; survives sleep and relaunch |
+| Ambient sound | Rain, sea, campfire or wind, generated live with no audio files |
+| Now playing | Track, artwork, progress and controls for Spotify and Apple Music |
+| CPU, memory, GPU, temperature | Line or ring |
+| Network | Download and upload speed |
+| Top apps | The two busiest apps, by CPU or memory |
+| Claude usage | Session and weekly limits, read from Claude Code |
+| Pinned apps | Launch apps and see which are running |
+| Trash | Open it, drop files on it, or empty it |
+
+Right-click a widget for its options, or right-click the strip to add widgets.
+Drag to reorder. The interface is in Brazilian Portuguese.
+
+## Requirements
+- macOS 14 or later (developed and tested on Apple Silicon, macOS 26.6)
+- Xcode Command Line Tools (`xcode-select --install`). Full Xcode is **not** needed.
+
+## Build and run
+```sh
+make check   # build and run the self-check in the terminal
+make run     # build, sign, install to ~/Applications and open
+```
+Other targets: `make app` (builds `build/Baseline.app`), `make install`, `make clean`.
+
+## Living with windows and the Dock
+Only the system Dock can reserve screen space on macOS, so Baseline has to get
+out of the way instead. Right-click the strip and use **Quando uma janela
+encostar** ("When a window touches it") to hide the strip (default), keep it
+behind windows, or keep it on top.
+
+The Dock uses the same edge. Hide it (`Option + Command + D`) and move it to one
+side in System Settings > Desktop & Dock.
+
+## Permissions
+Nothing is requested at launch. Each permission is asked for when you use the
+widget that needs it:
+
+| Permission | Used for |
+|---|---|
+| Calendar | Agenda |
+| Automation | Now playing, opening a day in Calendar, emptying the Trash |
+| Notifications | End of a focus session |
+
+## Privacy
+Settings stay on your Mac. The only services contacted are
+[Open-Meteo](https://open-meteo.com), with the city you typed, and the artwork
+address Spotify provides for the current track. Baseline does not use your location.
+
+## Claude usage
+The widget reads a small file that Claude Code's status line writes. Ask Claude Code:
+
+> Set my status line to `~/Applications/Baseline.app/Contents/Resources/claude-usage.sh`.
+> If I already have a status line, pass its command as arguments to that script.
+
+It needs `jq`, and the numbers appear after the first response in a session.
+
+## Stable signing identity
+`make` signs with the identity named by `SIGN_ID`. If it is not in your keychain,
+the app is signed ad-hoc and macOS **asks for the permissions again after every
+build**. To avoid that, create a local self-signed code-signing identity once, as
+described in the
+[Outlines README](https://github.com/luisferreira-lab/outlines#stable-signing-identity),
+then run `make SIGN_ID="My Local Signing" run`.
+
+## Adding a widget
+1. Write its SwiftUI view in a new file in `Sources/`.
+2. Add one entry to `Catalog.all` in `Sources/Catalog.swift`, with its options and
+   menu actions.
+
+The strip, menus, drag and drop and saved settings pick it up from there.
+
+## Warning: private and undocumented APIs
+The temperature widget calls **private IOKit functions**, looked up at runtime,
+and GPU usage reads undocumented registry fields. Both **may break with any macOS
+update**; without a sensor, temperature falls back to the system's thermal level.
+For the same reason the app cannot be distributed on the Mac App Store. Use at
+your own risk.
+
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+MIT - see [LICENSE](LICENSE).
+
+## Em português
+Baseline é uma faixa fina de widgets na borda de baixo da tela do Mac, de ponta a
+ponta e em uma linha só: relógio, clima, dias, agenda, foco, sons, música,
+sensores do sistema, apps e lixeira. Ela some quando uma janela chega nela e volta
+quando você encosta o mouse na borda. Requer macOS 14+ e as Command Line Tools
+(sem Xcode). Use `make check` para validar e `make run` para instalar. Atenção: a
+temperatura usa funções privadas da Apple, que podem quebrar em atualizações do
+macOS.

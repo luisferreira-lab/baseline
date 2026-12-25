@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.luis.baseline</string>
+<key>CFBundleName</key><string>Baseline</string>
+<key>CFBundleExecutable</key><string>Baseline</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Mostrar na barra os próximos compromissos de hoje.</string>
+<key>NSAppleEventsUsageDescription</key><string>Mostrar e controlar a música, abrir dias no Calendário e esvaziar a Lixeira quando você pedir.</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>

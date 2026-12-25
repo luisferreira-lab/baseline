@@ -1,0 +1,352 @@
+import AppKit
+import EventKit
+import SwiftUI
+import UserNotifications
+
+// MARK: Faixa de dias
+
+struct DaysWidget: View {
+    static func days(from date: Date) -> [Date] {
+        (0..<5).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: date) }
+    }
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+                HStack(spacing: 2) {
+                    ForEach(Array(Self.days(from: context.date).enumerated()), id: \.offset) { i, day in
+                        Button { Self.open(day) } label: {
+                            VStack(spacing: -1) {
+                                Text(day.formatted(.dateTime.weekday(.abbreviated)).replacingOccurrences(of: ".", with: ""))
+                                    .font(.system(size: 8, weight: .medium))
+                                Text(day.formatted(.dateTime.day())).font(.system(size: 12, weight: .bold))
+                            }
+                            .frame(width: 25, height: 27)
+                            .foregroundStyle(i == 0 ? Color.black.opacity(0.85) : .white)
+                            .background(i == 0 ? Palette.blue : .white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            .help(context.date.formatted(.dateTime.month(.wide).year()))
+            .foregroundStyle(.white)
+        }
+    }
+
+    /// Abre o dia no Calendário. Se o controle for negado, abre só o app.
+    static func open(_ day: Date) {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        let source = """
+        set d to current date
+        set day of d to 1
+        set year of d to \(c.year!)
+        set month of d to \(c.month!)
+        set day of d to \(c.day!)
+        tell application "Calendar"
+        activate
+        view calendar at d
+        end tell
+        """
+        Task { @MainActor in
+            if await Script.run(source) == nil { AgendaWidget.openCalendar() }
+        }
+    }
+}
+
+// MARK: Agenda
+
+@MainActor
+final class Agenda: ObservableObject {
+    static let shared = Agenda()
+    @Published private(set) var events: [EKEvent] = []
+    @Published private(set) var allowed = false
+    private let store = EKEventStore()
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
+            MainActor.assumeIsolated { Agenda.shared.reload() }
+        }
+        reload()
+    }
+
+    func reload() {
+        allowed = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        guard allowed else { return }
+        let now = Date()
+        let end = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
+        events = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
+            .filter { !$0.isAllDay && $0.endDate > now && $0.status != .canceled }
+            .sorted { $0.startDate < $1.startDate }
+    }
+
+    func ask() {
+        if EKEventStore.authorizationStatus(for: .event) == .denied {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+            return
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        Task { @MainActor in
+            _ = try? await store.requestFullAccessToEvents()
+            store.reset()
+            reload()
+        }
+    }
+}
+
+struct AgendaWidget: View {
+    @ObservedObject private var agenda = Agenda.shared
+    private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+
+    static func openCalendar() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
+    }
+
+    /// Link de reunião conhecido dentro do evento, se houver.
+    static func meeting(_ texts: [String?]) -> URL? {
+        let hosts = ["meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com", "webex.com"]
+        guard let finder = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+        for text in texts.compactMap({ $0 }) {
+            for m in finder.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let url = m.url, url.scheme == "https", let host = url.host else { continue }
+                if hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        Group {
+            if !agenda.allowed {
+                SetupTile(symbol: "calendar", title: "Agenda de hoje", detail: "Clique para permitir") { agenda.ask() }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if agenda.events.isEmpty {
+                        Button("Nada mais hoje") { Self.openCalendar() }.buttonStyle(.plain)
+                    }
+                    ForEach(Array(agenda.events.prefix(2).enumerated()), id: \.offset) { _, e in
+                        Button {
+                            if let url = Self.meeting([e.url?.absoluteString, e.location, e.notes]) {
+                                NSWorkspace.shared.open(url)
+                            } else { Self.openCalendar() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Circle().fill(Color(cgColor: e.calendar.cgColor)).frame(width: 6, height: 6)
+                                Text(e.title ?? "Sem título").lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(e.startDate, format: .dateTime.hour().minute()).monospacedDigit()
+                                    .foregroundStyle(Palette.quiet)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .font(.system(size: 10, weight: .medium)).foregroundStyle(.white)
+                .frame(width: 140, alignment: .leading)
+            }
+        }
+        .onReceive(minute) { _ in agenda.reload() }
+    }
+}
+
+// MARK: Timer de foco
+
+@MainActor
+final class FocusTimer: ObservableObject {
+    static let shared = FocusTimer()
+    /// Hora de término: continua certa depois de o Mac dormir ou o app reabrir.
+    @Published private(set) var end: Date? { didSet { save() } }
+    @Published private(set) var paused: Double? { didSet { save() } }
+
+    private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        end = defaults?.object(forKey: "foco.fim") as? Date
+        paused = defaults?.object(forKey: "foco.pausa") as? Double
+    }
+
+    private func save() {
+        defaults?.set(end, forKey: "foco.fim")
+        defaults?.set(paused, forKey: "foco.pausa")
+    }
+
+    func left(_ total: Double, at now: Date) -> Double {
+        if let end { return max(0, end.timeIntervalSince(now)) }
+        return paused ?? total
+    }
+
+    func toggle(_ total: Double, now: Date = Date()) {
+        if let end, end > now {
+            paused = end.timeIntervalSince(now)
+            self.end = nil
+            if defaults != nil { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["foco"]) }
+        } else {
+            let seconds = end == nil ? (paused ?? total) : total
+            end = now.addingTimeInterval(seconds)
+            paused = nil
+            if defaults != nil { notify(in: seconds) }
+        }
+    }
+
+    func reset() {
+        end = nil
+        paused = nil
+        if defaults != nil { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["foco"]) }
+    }
+
+    private func notify(in seconds: Double) {
+        let content = UNMutableNotificationContent()
+        content.title = "Foco concluído"
+        content.body = "Hora de uma pausa."
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "foco", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false))
+        Task {
+            let center = UNUserNotificationCenter.current()
+            if (try? await center.requestAuthorization(options: [.alert, .sound])) == true { try? await center.add(request) }
+        }
+    }
+}
+
+struct FocusWidget: View {
+    let item: BarItem
+    @ObservedObject private var timer = FocusTimer.shared
+
+    static let length = WidgetOption(id: "minutos", name: "Duração", choices: [
+        .init(id: "50", name: "50 minutos"), .init(id: "25", name: "25 minutos"), .init(id: "90", name: "90 minutos")
+    ])
+
+    var body: some View {
+        let total = (Double(Self.length.value(in: item)) ?? 50) * 60
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = timer.left(total, at: context.date)
+            let running = timer.end != nil && left > 0
+            let s = Int(left.rounded(.up))
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(timer.end != nil && left == 0 ? "Concluído" : "Foco")
+                        .font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.quiet)
+                    Text(String(format: "%02d:%02d", s / 60, s % 60))
+                        .font(.system(size: 14, weight: .bold)).monospacedDigit()
+                }
+                RoundButton(symbol: running ? "pause.fill" : "play.fill",
+                            label: running ? "Pausar foco" : "Iniciar foco", color: Palette.blue) { timer.toggle(total) }
+                if timer.end != nil || timer.paused != nil {
+                    RoundButton(symbol: "arrow.counterclockwise", label: "Zerar foco",
+                                color: .white.opacity(0.7), size: 16) { timer.reset() }
+                }
+            }
+            .foregroundStyle(.white)
+        }
+    }
+}
+
+// MARK: Clima
+
+struct Weather: Codable, Equatable {
+    var temperature: Double
+    var code: Int
+    var isDay: Bool
+
+    var symbol: String {
+        switch code {
+        case 0: isDay ? "sun.max.fill" : "moon.stars.fill"
+        case 1, 2: isDay ? "cloud.sun.fill" : "cloud.moon.fill"
+        case 3: "cloud.fill"
+        case 45, 48: "cloud.fog.fill"
+        case 51...57: "cloud.drizzle.fill"
+        case 61...67, 80...82: "cloud.rain.fill"
+        case 71...77, 85, 86: "cloud.snow.fill"
+        case 95...99: "cloud.bolt.rain.fill"
+        default: "cloud.fill"
+        }
+    }
+}
+
+struct Place: Codable { let name: String; let latitude: Double; let longitude: Double; let admin1: String? }
+
+enum WeatherAPI {
+    static func find(_ city: String) async throws -> Place? {
+        struct Answer: Codable { let results: [Place]? }
+        var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
+        c.queryItems = [.init(name: "name", value: city), .init(name: "count", value: "1"), .init(name: "language", value: "pt")]
+        let (data, _) = try await URLSession.shared.data(from: c.url!)
+        return try JSONDecoder().decode(Answer.self, from: data).results?.first
+    }
+
+    static func now(_ lat: String, _ lon: String) async throws -> Weather {
+        struct Current: Codable { let temperature_2m: Double; let weather_code: Int; let is_day: Int }
+        struct Answer: Codable { let current: Current }
+        var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        c.queryItems = [.init(name: "latitude", value: lat), .init(name: "longitude", value: lon),
+                        .init(name: "current", value: "temperature_2m,weather_code,is_day")]
+        let (data, _) = try await URLSession.shared.data(from: c.url!)
+        let a = try JSONDecoder().decode(Answer.self, from: data).current
+        return Weather(temperature: a.temperature_2m, code: a.weather_code, isDay: a.is_day == 1)
+    }
+}
+
+struct WeatherWidget: View {
+    let item: BarItem
+    let store: BarStore
+    @State private var weather: Weather?
+
+    private var key: String? {
+        guard let lat = item.options["lat"], let lon = item.options["lon"] else { return nil }
+        return lat + "," + lon
+    }
+
+    var body: some View {
+        Group {
+            if let city = item.options["cidade"] {
+                HStack(spacing: 4) {
+                    Image(systemName: weather?.symbol ?? "cloud.fill").symbolRenderingMode(.multicolor)
+                        .font(.system(size: 14))
+                    VStack(alignment: .leading, spacing: -1) {
+                        Text(weather.map { "\(Int($0.temperature.rounded()))°" } ?? "–").font(.system(size: 13, weight: .bold))
+                        Text(city).font(.system(size: 8, weight: .medium)).foregroundStyle(Palette.quiet)
+                            .lineLimit(1).frame(maxWidth: 60, alignment: .leading).fixedSize()
+                    }
+                }
+                .foregroundStyle(.white)
+                .accessibilityElement(children: .combine)
+            } else {
+                SetupTile(symbol: "cloud.sun.fill", title: "Clima", detail: "Escolher cidade") {
+                    Self.choose(item, store)
+                }
+            }
+        }
+        .task(id: key) {
+            guard let lat = item.options["lat"], let lon = item.options["lon"], let key else { return }
+            let saved = "clima." + key
+            weather = UserDefaults.standard.data(forKey: saved).flatMap { try? JSONDecoder().decode(Weather.self, from: $0) }
+            while !Task.isCancelled {
+                if let w = try? await WeatherAPI.now(lat, lon) {
+                    weather = w
+                    UserDefaults.standard.set(try? JSONEncoder().encode(w), forKey: saved)
+                    try? await Task.sleep(for: .seconds(900))
+                } else {
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
+        }
+    }
+
+    @MainActor static func choose(_ item: BarItem, _ store: BarStore) {
+        guard let name = Ask.text("Cidade do clima", info: "A previsão vem do Open-Meteo. A barra não usa a sua localização.",
+                                  placeholder: "Nome da cidade") else { return }
+        Task { @MainActor in
+            do {
+                guard let p = try await WeatherAPI.find(name) else {
+                    Ask.warn("Cidade não encontrada", "Confira o nome e tente de novo.")
+                    return
+                }
+                store.set(item.id, options: ["cidade": p.name, "lat": String(p.latitude), "lon": String(p.longitude)])
+            } catch {
+                Ask.warn("Não foi possível buscar a cidade", error.localizedDescription)
+            }
+        }
+    }
+}
