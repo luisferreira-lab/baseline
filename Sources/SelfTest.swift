@@ -54,6 +54,20 @@ enum SelfTest {
             checks["sound.\(kind)"] = rms > 0.01 && clipped < 50
         }
 
+        let day = Calendar.current.startOfDay(for: Date())
+        let week = (0..<ClockFace.allCases.count).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: day) }
+        checks["faceEachDay"] = Set(week.map { ClockFace.ofDay($0) }).count == ClockFace.allCases.count && week.count >= 8
+        checks["faceSameDay"] = ClockFace.ofDay(day) == ClockFace.ofDay(day.addingTimeInterval(86_000))
+        checks["faceSkip"] = ClockFace.ofDay(day, skip: 1) == ClockFace.ofDay(week[1])
+        let clock = BarItem(kind: "relogio", options: ["estilo": "flip"])
+        checks["faceFixed"] = ClockWidget.face(clock, on: day) == .flip && ClockWidget.face(clock, on: week[1]) == .flip
+        checks["words"] = WordTime.portuguese(10, 30) == ("dez", "e meia") && WordTime.portuguese(12, 41) == ("vinte", "para a uma")
+            && WordTime.portuguese(23, 58) == ("é", "meia-noite") && WordTime.portuguese(11, 50) == ("dez", "para o meio-dia")
+            && WordTime.portuguese(1, 0) == ("uma", "hora em ponto") && WordTime.english(9, 44) == ("quarter", "to ten")
+        checks["resizeLimit"] = ResizeGrip.limit(from: 40, most: 200, room: 60) == 100
+            && ResizeGrip.limit(from: 40, most: 80, room: 60) == 80 && ResizeGrip.limit(from: 40, most: 200, room: -30) == 40
+        checks["resizeShowsMore"] = DaysWidget.count(0) == 5 && DaysWidget.count(54) == 7
+
         let link = "https://meet.google.com/abc-defg-hij"
         checks["meetingLink"] = AgendaWidget.meeting(["Sala: \(link)"])?.absoluteString == link
         checks["lookalikeLink"] = AgendaWidget.meeting(["https://meet.google.com.exemplo.com/x"]) == nil
@@ -65,8 +79,9 @@ enum SelfTest {
         do {
             let place = try await WeatherAPI.find("Brasília")
             let now = try await WeatherAPI.now(String(place!.latitude), String(place!.longitude))
-            values["clima"] = ["cidade": place!.name, "graus": now.temperature, "codigo": now.code]
-            checks["weather"] = true
+            values["clima"] = ["cidade": place!.name, "graus": now.temperature, "codigo": now.code,
+                               "horas": now.hours?.map(\.hour) ?? []]
+            checks["weather"] = WeatherWidget.ahead(now, extra: 204).count == 6
         } catch { checks["weather"] = false; values["climaErro"] = "\(error)" }
 
         let m = SystemMonitor.shared, r = m.now
@@ -101,6 +116,11 @@ enum SelfTest {
         let music = NowPlaying.shared
         values["musica"] = ["conectada": music.connected, "app": music.app ?? "nenhum", "negada": music.refused,
                             "faixaLida": music.track != nil, "erro": music.lastError]
+        values["gravacaoDeTela"] = CGPreflightScreenCaptureAccess()
+        values["acessibilidade"] = AXIsProcessTrusted()
+        values["mostradorDeHoje"] = ClockFace.ofDay(Date()).rawValue
+        values["larguras"] = BarStore().items.filter { $0.extra > 0 }.map { "\($0.kind) +\(Int($0.extra))" }
+        values["espacoLivre"] = Double(BarMetrics.main?.room ?? 0)
         values["abrirComOMac"] = LoginItem.isOn
         values["claudeConectado"] = ClaudeUsage.load() != nil
         values["ordem"] = BarStore().items.map(\.kind)

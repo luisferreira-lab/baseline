@@ -3,10 +3,9 @@ import SwiftUI
 struct ClockWidget: View {
     let item: BarItem
 
-    static let style = WidgetOption(id: "estilo", name: tr("Estilo", "Style"), choices: [
-        .init(id: "matriz", name: tr("Matriz de pontos", "Dot matrix")),
-        .init(id: "neon", name: "Neon")
-    ])
+    static let style = WidgetOption(id: "estilo", name: tr("Mostrador", "Face"),
+        choices: [.init(id: "auto", name: tr("Um diferente por dia", "A different one each day"))]
+            + ClockFace.allCases.map { .init(id: $0.rawValue, name: $0.name) })
     static let tint = WidgetOption(id: "cor", name: tr("Cor", "Color"), choices: [
         .init(id: "azul", name: tr("Azul", "Blue")),
         .init(id: "coral", name: "Coral"),
@@ -25,22 +24,35 @@ struct ClockWidget: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let time = Demo.on ? "09:41" : Self.text(context.date)
-            Group {
-                if Self.style.value(in: item) == "neon" {
-                    NeonTime(time: time, color: color)
-                } else {
-                    DotMatrix(time: time, color: color)
+            let c = Calendar.current.dateComponents([.hour, .minute], from: context.date)
+            let h = Demo.on ? 9 : c.hour ?? 0, m = Demo.on ? 41 : c.minute ?? 0
+            HStack(spacing: 8) {
+                Self.face(item, on: context.date).view(h, m, color)
+                    .frame(width: ClockFace.width, height: BarMetrics.tile)
+                if item.extra >= 50 {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(context.date.formatted(.dateTime.weekday(.wide).locale(Lang.locale)))
+                            .font(.system(size: 11, weight: .bold))
+                        Text(context.date.formatted(.dateTime.day().month(item.extra >= 100 ? .wide : .abbreviated).locale(Lang.locale)))
+                            .font(.system(size: 10)).foregroundStyle(Palette.quiet)
+                    }
+                    .foregroundStyle(.white).lineLimit(1)
+                    .frame(width: item.extra - 8, alignment: .leading)
                 }
             }
+            .frame(width: ClockFace.width + item.extra, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tr("Relógio", "Clock") + ", " + time)
+            .accessibilityLabel(tr("Relógio", "Clock") + String(format: ", %02d:%02d", h, m))
         }
     }
 
-    static func text(_ date: Date) -> String {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    static func face(_ item: BarItem, on date: Date) -> ClockFace {
+        ClockFace(rawValue: style.value(in: item)) ?? .ofDay(date, skip: Int(item.options["pular"] ?? "") ?? 0)
+    }
+
+    /// Adianta a fila: hoje mostra o próximo, e amanhã continua dali.
+    static func next(_ item: BarItem, _ store: BarStore) {
+        store.set(item.id, options: ["estilo": "auto", "pular": String((Int(item.options["pular"] ?? "") ?? 0) + 1)])
     }
 }
 

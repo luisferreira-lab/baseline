@@ -6,14 +6,19 @@ import UserNotifications
 // MARK: Faixa de dias
 
 struct DaysWidget: View {
-    static func days(from date: Date) -> [Date] {
-        (0..<5).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: date) }
+    let item: BarItem
+
+    /// Cinco dias, e mais um a cada 27 pontos de largura.
+    static func count(_ extra: CGFloat) -> Int { 5 + Int(extra / 27) }
+
+    static func days(from date: Date, count: Int) -> [Date] {
+        (0..<count).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: date) }
     }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
                 HStack(spacing: 2) {
-                    ForEach(Array(Self.days(from: context.date).enumerated()), id: \.offset) { i, day in
+                    ForEach(Array(Self.days(from: context.date, count: Self.count(item.extra)).enumerated()), id: \.offset) { i, day in
                         Button { Self.open(day) } label: {
                             VStack(spacing: -1) {
                                 Text(day.formatted(.dateTime.weekday(.abbreviated).locale(Lang.locale)).replacingOccurrences(of: ".", with: ""))
@@ -104,6 +109,7 @@ final class Agenda: ObservableObject {
 }
 
 struct AgendaWidget: View {
+    let item: BarItem
     @ObservedObject private var agenda = Agenda.shared
     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -131,11 +137,24 @@ struct AgendaWidget: View {
             if !agenda.allowed {
                 SetupTile(symbol: "calendar", title: tr("Agenda de hoje", "Today's agenda"), detail: tr("Clique para permitir", "Click to allow")) { agenda.ask() }
             } else {
+                // Dois compromissos por coluna; a segunda coluna aparece quando há largura.
+                let columns = item.extra >= 130 && agenda.events.count > 2 ? 2 : 1
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(0..<columns, id: \.self) { column($0) }
+                }
+                .font(.system(size: 10, weight: .medium)).foregroundStyle(.white)
+                .frame(width: 140 + item.extra, alignment: .leading)
+            }
+        }
+        .onReceive(minute) { _ in agenda.reload() }
+    }
+
+    private func column(_ n: Int) -> some View {
                 VStack(alignment: .leading, spacing: 0) {
                     if agenda.events.isEmpty {
                         Button(tr("Nada mais hoje", "Nothing else today")) { Self.openCalendar() }.buttonStyle(.plain)
                     }
-                    ForEach(Array(agenda.events.prefix(2).enumerated()), id: \.offset) { _, e in
+                    ForEach(Array(agenda.events.dropFirst(n * 2).prefix(2).enumerated()), id: \.offset) { _, e in
                         Button {
                             if let url = e.link {
                                 NSWorkspace.shared.open(url)
@@ -153,11 +172,7 @@ struct AgendaWidget: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .font(.system(size: 10, weight: .medium)).foregroundStyle(.white)
-                .frame(width: 140, alignment: .leading)
-            }
-        }
-        .onReceive(minute) { _ in agenda.reload() }
+                .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -260,8 +275,14 @@ struct Weather: Codable, Equatable {
     var temperature: Double
     var code: Int
     var isDay: Bool
+    /// Próximas horas, uma por item. Opcional porque leituras salvas antes da 1.2 não têm.
+    var hours: [Hour]?
 
-    var symbol: String {
+    struct Hour: Codable, Equatable { let hour: Int; let temperature: Double; let code: Int; let isDay: Bool }
+
+    var symbol: String { Self.symbol(code, isDay) }
+
+    static func symbol(_ code: Int, _ isDay: Bool) -> String {
         switch code {
         case 0: isDay ? "sun.max.fill" : "moon.stars.fill"
         case 1, 2: isDay ? "cloud.sun.fill" : "cloud.moon.fill"
@@ -289,13 +310,23 @@ enum WeatherAPI {
 
     static func now(_ lat: String, _ lon: String) async throws -> Weather {
         struct Current: Codable { let temperature_2m: Double; let weather_code: Int; let is_day: Int }
-        struct Answer: Codable { let current: Current }
+        struct Hourly: Codable { let time: [String]; let temperature_2m: [Double]; let weather_code: [Int]; let is_day: [Int] }
+        struct Answer: Codable { let current: Current; let hourly: Hourly }
         var c = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         c.queryItems = [.init(name: "latitude", value: lat), .init(name: "longitude", value: lon),
-                        .init(name: "current", value: "temperature_2m,weather_code,is_day")]
+                        .init(name: "current", value: "temperature_2m,weather_code,is_day"),
+                        .init(name: "hourly", value: "temperature_2m,weather_code,is_day"),
+                        .init(name: "forecast_hours", value: "13"), .init(name: "timezone", value: "auto")]
         let (data, _) = try await URLSession.shared.data(from: c.url!)
-        let a = try JSONDecoder().decode(Answer.self, from: data).current
-        return Weather(temperature: a.temperature_2m, code: a.weather_code, isDay: a.is_day == 1)
+        let answer = try JSONDecoder().decode(Answer.self, from: data)
+        let a = answer.current, h = answer.hourly
+        // Horário local da cidade, como "2026-12-27T15:00".
+        let hours = zip(h.time.indices, h.time).compactMap { i, time -> Weather.Hour? in
+            guard let hour = Int(time.dropFirst(11).prefix(2)), h.temperature_2m.indices.contains(i),
+                  h.weather_code.indices.contains(i), h.is_day.indices.contains(i) else { return nil }
+            return .init(hour: hour, temperature: h.temperature_2m[i], code: h.weather_code[i], isDay: h.is_day[i] == 1)
+        }
+        return Weather(temperature: a.temperature_2m, code: a.weather_code, isDay: a.is_day == 1, hours: hours)
     }
 }
 
@@ -314,6 +345,11 @@ struct WeatherWidget: View {
         "\(Int((unit == "f" ? celsius * 9 / 5 + 32 : celsius).rounded()))°"
     }
 
+    static func ahead(_ w: Weather?, extra: CGFloat) -> [Weather.Hour] {
+        let hours = w?.hours ?? []
+        return stride(from: 2, to: hours.count, by: 2).prefix(Int(extra / 34)).map { hours[$0] }
+    }
+
     private var key: String? {
         guard let lat = item.options["lat"], let lon = item.options["lon"] else { return nil }
         return lat + "," + lon
@@ -329,6 +365,16 @@ struct WeatherWidget: View {
                         Text(weather.map { Self.degrees($0.temperature, Self.unit.value(in: item)) } ?? "–").font(.system(size: 13, weight: .bold))
                         Text(city).font(.system(size: 8, weight: .medium)).foregroundStyle(Palette.quiet)
                             .lineLimit(1).frame(maxWidth: 60, alignment: .leading).fixedSize()
+                    }
+                    // De duas em duas horas, uma coluna a cada 34 pontos.
+                    ForEach(Array(Self.ahead(weather, extra: item.extra).enumerated()), id: \.offset) { _, h in
+                        VStack(spacing: 0) {
+                            Text(String(format: "%02dh", h.hour)).font(.system(size: 7.5, weight: .medium)).foregroundStyle(Palette.quiet)
+                            Image(systemName: Weather.symbol(h.code, h.isDay)).symbolRenderingMode(.multicolor)
+                                .font(.system(size: 9)).frame(height: 11)
+                            Text(Self.degrees(h.temperature, Self.unit.value(in: item))).font(.system(size: 9, weight: .bold))
+                        }
+                        .frame(width: 30)
                     }
                 }
                 .foregroundStyle(.white)

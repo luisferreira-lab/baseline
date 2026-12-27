@@ -17,8 +17,11 @@ struct Sparkline: View {
 
     var body: some View {
         Canvas { context, size in
+            // Um ponto a cada 2 de largura: gráfico mais largo mostra mais tempo, não só uma linha esticada.
+            let slots = max(30, Int(size.width / 2))
+            let values = Array(self.values.suffix(slots))
             guard values.count > 1 else { return }
-            let step = size.width / CGFloat(29)
+            let step = size.width / CGFloat(slots - 1)
             let start = size.width - CGFloat(values.count - 1) * step
             var path = Path()
             for (i, v) in values.enumerated() {
@@ -125,7 +128,7 @@ struct MetricWidget: View {
                     Sparkline(values: monitor.history[metric.rawValue] ?? [], top: 100, color: metric.color)
                 }
                 .padding(.vertical, 4)
-                .frame(width: 60)
+                .frame(width: 60 + item.extra)
             }
         }
         .foregroundStyle(.white)
@@ -135,6 +138,7 @@ struct MetricWidget: View {
 }
 
 struct NetworkWidget: View {
+    let item: BarItem
     @ObservedObject private var monitor = SystemMonitor.shared
 
     static func speed(_ bytes: Double) -> String {
@@ -163,7 +167,7 @@ struct NetworkWidget: View {
         }
         .foregroundStyle(.white)
         .padding(.vertical, 4)
-        .frame(width: 118)
+        .frame(width: 118 + item.extra)
         .accessibilityElement(children: .combine)
     }
 }
@@ -185,9 +189,19 @@ struct TopAppsWidget: View {
         let byMemory = Self.order.value(in: item) == "memoria"
         let top = monitor.now.procs
             .sorted { byMemory ? $0.memory > $1.memory : ($0.cpu, $0.memory) > ($1.cpu, $1.memory) }
-            .prefix(2)
+        let columns = 1 + Int(item.extra / 150)
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(0..<columns, id: \.self) { column(Array(top.dropFirst($0 * 2).prefix(2))) }
+        }
+        .font(.system(size: 9.5, weight: .medium)).monospacedDigit()
+        .foregroundStyle(.white)
+        .frame(width: 156 + item.extra)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func column(_ apps: [ProcUse]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(top)) { p in
+            ForEach(apps) { p in
                 HStack(spacing: 5) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: p.id))
                         .resizable().frame(width: 11, height: 11)
@@ -198,9 +212,5 @@ struct TopAppsWidget: View {
                 }
             }
         }
-        .font(.system(size: 9.5, weight: .medium)).monospacedDigit()
-        .foregroundStyle(.white)
-        .frame(width: 156)
-        .accessibilityElement(children: .combine)
     }
 }

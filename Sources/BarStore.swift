@@ -44,7 +44,11 @@ final class BarStore: ObservableObject {
         } else {
             items = Self.full
         }
-        defaults?.set(3, forKey: "versao")
+        // Até a versão 3 só havia dois mostradores, escolhidos à mão; agora o padrão é um por dia.
+        if let defaults, defaults.integer(forKey: "versao") < 4 {
+            for i in items.indices where items[i].kind == "relogio" { items[i].options["estilo"] = "auto" }
+        }
+        defaults?.set(4, forKey: "versao")
         save()
     }
 

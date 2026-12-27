@@ -274,6 +274,6 @@ final class SystemMonitor: ObservableObject {
     }
 
     private func push(_ key: String, _ value: Double) {
-        history[key] = Array(((history[key] ?? []) + [value]).suffix(30))
+        history[key] = Array(((history[key] ?? []) + [value]).suffix(150))
     }
 }

@@ -13,6 +13,10 @@ final class BarMetrics: ObservableObject {
     /// Largura que o conteúdo pede; se passar da tela, tudo encolhe junto.
     @Published var natural: CGFloat = 1200
     var hidden = false
+    var resizing = false
+    let row = RowSize()
+    /// Quanto ainda dá para alargar um widget. Pode encolher tudo em até 15% antes de parar.
+    var room: CGFloat { width / 0.85 - row.content }
 
     var scale: CGFloat { min(1, width / max(natural, 1)) }
 }
@@ -120,7 +124,8 @@ final class BarPanel: NSPanel {
         let mouse = NSEvent.mouseLocation
         let inside = mouse.x >= bar.minX && mouse.x <= bar.maxX && mouse.y >= bar.minY - 1
         let reach = metrics.hidden ? bar.minY + 1.5 : bar.maxY + 4
-        if menuOpen || (inside && mouse.y <= reach) { lastHover = Date() }
+        let busy = menuOpen || AppPreview.shared.isOpen || (metrics.resizing && NSEvent.pressedMouseButtons != 0)
+        if busy || (inside && mouse.y <= reach) { lastHover = Date() }
         slide(hidden: covered && Date().timeIntervalSince(lastHover) > 0.5)
     }
 

@@ -15,22 +15,30 @@ which turns the edges of the trackpad into controls.
 
 | Widget | What it does |
 |---|---|
-| Clock | Dot matrix or neon style, four colors |
-| Weather | Current conditions for a city you choose, in °C or °F |
-| Day strip | Today and the next four days; click to open the day in Calendar |
-| Agenda | Next two events today; click to join the meeting or open Calendar |
+| Clock | Eleven faces, a different one each day or the one you pick, in four colors |
+| Weather | Current conditions and the next hours for a city you choose, in °C or °F |
+| Day strip | Today and the next days, up to two weeks; click to open the day in Calendar |
+| Agenda | Next events today; click to join the meeting or open Calendar |
 | Focus timer | 25, 50 or 90 minutes; survives sleep and relaunch |
 | Ambient sound | Rain, sea, campfire or wind, generated live with no audio files |
 | Now playing | Track, artwork, progress and controls for Spotify and Apple Music |
 | CPU, memory, GPU, temperature | Line or ring |
 | Network | Download and upload speed |
-| Top apps | The two busiest apps, by CPU or memory |
+| Top apps | The busiest apps, by CPU or memory |
 | Claude usage | Session and weekly limits, read from Claude Code |
-| Pinned apps | Launch apps and see which are running |
+| Pinned apps | Launch apps, see which are running, and hover to preview their windows |
 | Trash | Open it, drop files on it, or empty it |
 
 Right-click a widget for its options, or right-click the strip to add widgets.
-Drag to reorder. The interface is in English and Brazilian Portuguese, following the
+Drag to reorder.
+
+**Drag the handle on a widget's right edge to widen it.** The extra room shows more, not
+just bigger: more days, the next hours of weather, more events and apps, longer
+charts, the date beside the clock. Double-click the handle to reset it.
+
+![The eleven clock faces](docs/faces.png)
+
+The interface is in English and Brazilian Portuguese, following the
 system language. With more than one display, each gets its own strip; turn off
 **Show on every display** to keep only the main one.
 
@@ -62,11 +70,14 @@ widget that needs it:
 | Calendar | Agenda |
 | Automation | Now playing, opening a day in Calendar, emptying the Trash |
 | Notifications | End of a focus session |
+| Screen Recording | Window previews on pinned apps |
+| Accessibility | Bringing the exact window you clicked in a preview to the front (optional) |
 
 ## Privacy
 Settings stay on your Mac. The only services contacted are
 [Open-Meteo](https://open-meteo.com), with the city you typed, and the artwork
-address Spotify provides for the current track. Baseline does not use your location.
+address Spotify provides for the current track. Window previews stay in memory
+and are discarded when the preview closes. Baseline does not use your location.
 
 ## Claude usage
 The widget reads a small file that Claude Code's status line writes. Ask Claude Code:

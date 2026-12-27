@@ -47,6 +47,7 @@ struct AppsWidget: View {
             ForEach(apps, id: \.id) { app in
                 let name = FileManager.default.displayName(atPath: app.url.path)
                 Button {
+                    AppPreview.shared.close()
                     NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
                 } label: {
                     VStack(spacing: 0) {
@@ -54,7 +55,10 @@ struct AppsWidget: View {
                         Circle().fill(running.ids.contains(app.id) ? .white : .clear).frame(width: 3, height: 3)
                     }
                 }
-                .buttonStyle(.plain).help(name).accessibilityLabel(name)
+                .buttonStyle(.plain).accessibilityLabel(name)
+                .background(HoverArea { inside, rect in
+                    if inside { AppPreview.shared.enter(.init(id: app.id, url: app.url, name: name), at: rect) }
+                })
                 .contextMenu {
                     Button(tr("Remover \(name) da barra", "Remove \(name) from the strip")) {
                         store.set(item.id, option: "apps",
@@ -146,6 +150,7 @@ struct ClaudeUsage: Codable, Equatable {
 }
 
 struct ClaudeWidget: View {
+    let item: BarItem
     @State private var usage = Demo.on ? Demo.usage : ClaudeUsage.load()
     private let timer = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
@@ -182,10 +187,19 @@ struct ClaudeWidget: View {
 
     private func gauge(_ name: String, _ short: String, _ w: ClaudeUsage.Window?, _ now: Double) -> some View {
         let p = ClaudeUsage.percent(w, now: now)
-        return Ring(fraction: (p ?? 0) / 100, color: Palette.coral) {
-            VStack(spacing: -1) {
-                Text(p.map { "\(Int($0.rounded()))%" } ?? "–").font(.system(size: 9, weight: .bold))
-                Text(short).font(.system(size: 7, weight: .semibold)).foregroundStyle(Palette.quiet)
+        return HStack(spacing: 5) {
+            Ring(fraction: (p ?? 0) / 100, color: Palette.coral) {
+                VStack(spacing: -1) {
+                    Text(p.map { "\(Int($0.rounded()))%" } ?? "–").font(.system(size: 9, weight: .bold))
+                    Text(short).font(.system(size: 7, weight: .semibold)).foregroundStyle(Palette.quiet)
+                }
+            }
+            if item.extra >= 90 {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.system(size: 10, weight: .semibold))
+                    Text(Self.renews(w?.resets_at, now: now)).font(.system(size: 9)).foregroundStyle(Palette.quiet)
+                }
+                .lineLimit(1).frame(width: item.extra / 2 - 5, alignment: .leading)
             }
         }
         .help(name + tr(": renova em ", ": renews in ") + Self.renews(w?.resets_at, now: now))

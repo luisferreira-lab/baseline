@@ -74,6 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? await Task.sleep(for: .seconds(Demo.on ? 2 : 9))
         guard let panel = NSScreen.screens.first?.displayID.flatMap({ panels[$0] }) else { return }
         panel.savePhoto(to: path)
+        if Demo.variant == "miniaturas" {
+            AppPreview.shared.demo()
+            try? await Task.sleep(for: .seconds(1))
+            AppPreview.shared.savePhoto(to: path)
+        }
+        if Demo.variant == "arrasto" { await Demo.dragGrip(panel, store) }
         if Demo.on { exit(0) }
         let hidden = panel.metrics.hidden
         try? await Task.sleep(for: .seconds(6))

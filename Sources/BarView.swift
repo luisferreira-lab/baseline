@@ -9,7 +9,7 @@ struct BarView: View {
     @State private var dragging: UUID?
 
     var body: some View {
-        SpreadRow(minWidth: metrics.width) {
+        SpreadRow(minWidth: metrics.width, size: metrics.row) {
             if store.items.isEmpty {
                 Text(tr("Clique com o botão direito para adicionar um widget", "Right-click to add a widget"))
                     .font(.system(size: 13, weight: .medium))
@@ -28,6 +28,12 @@ struct BarView: View {
                         }
                         .onDrop(of: [UTType.text],
                                 delegate: Reorder(target: item.id, store: store, dragging: $dragging))
+                        .overlay(alignment: .trailing) {
+                            // Fora do onDrag, para arrastar o canto não mover o widget.
+                            if kind.canStretch(item) {
+                                ResizeGrip(item: item, most: kind.stretch, store: store, metrics: metrics)
+                            }
+                        }
                 }
             }
         }
@@ -114,7 +120,8 @@ struct TileView: View {
     var body: some View {
         if kind.hasTile {
             kind.view(item, store)
-                .padding(.horizontal, 7)
+                .padding(.leading, 7)
+                .padding(.trailing, kind.canStretch(item) ? 12 : 7)
                 .frame(height: BarMetrics.tile)
                 .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
                 .contentShape(Rectangle())

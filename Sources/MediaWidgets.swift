@@ -221,6 +221,7 @@ final class NowPlaying: ObservableObject {
 }
 
 struct MusicWidget: View {
+    let item: BarItem
     @ObservedObject private var music = NowPlaying.shared
 
     var body: some View {
@@ -243,10 +244,10 @@ struct MusicWidget: View {
                     Capsule().fill(.white.opacity(0.2)).frame(height: 2)
                         .overlay(alignment: .leading) {
                             Capsule().fill(Palette.green)
-                                .frame(width: 90 * min(1, t.length > 0 ? t.position / t.length : 0))
+                                .frame(width: (90 + item.extra) * min(1, t.length > 0 ? t.position / t.length : 0))
                         }
                 }
-                .lineLimit(1).frame(width: 90, alignment: .leading)
+                .lineLimit(1).frame(width: 90 + item.extra, alignment: .leading)
                 control("backward.fill", tr("Faixa anterior", "Previous track"), "previous track")
                 control(t.playing ? "pause.fill" : "play.fill", t.playing ? tr("Pausar", "Pause") : tr("Tocar", "Play"), "playpause")
                 control("forward.fill", tr("Próxima faixa", "Next track"), "next track")

@@ -1,13 +1,18 @@
 import SwiftUI
 
+/// Largura que os widgets somam, sem contar a sobra espalhada nos intervalos.
+final class RowSize: @unchecked Sendable { var content: CGFloat = 0 }
+
 /// Uma linha única que se espalha de ponta a ponta: a sobra de espaço vai para os intervalos.
 struct SpreadRow: Layout {
     var spacing: CGFloat = 4
     let minWidth: CGFloat
+    let size: RowSize
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         let width = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1))
+        size.content = width
         return CGSize(width: max(width, minWidth), height: sizes.map(\.height).max() ?? 0)
     }
 
