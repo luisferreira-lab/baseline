@@ -44,7 +44,7 @@ system language. With more than one display, each gets its own strip; turn off
 
 ## Requirements
 - macOS 14 or later (developed and tested on Apple Silicon, macOS 26.6)
-- Xcode Command Line Tools (`xcode-select --install`). Full Xcode is **not** needed.
+- Xcode Command Line Tools (`xcode-select --install`). Full Xcode is only needed for the desktop widgets and Shortcuts actions.
 
 ## Build and run
 ```sh
@@ -52,6 +52,17 @@ make check   # build and run the self-check in the terminal
 make run     # build, sign, install to ~/Applications and open
 ```
 Other targets: `make app` (builds `build/Baseline.app`), `make install`, `make clean`.
+
+### With desktop widgets and Shortcuts
+```sh
+brew install xcodegen
+make xcode   # build with Xcode, sign with your free Apple account, install and open
+```
+This adds three macOS widgets (clock, focus and weather) and actions for Shortcuts
+and Siri: start, pause or reset focus, play or stop a sound, change the clock face.
+It needs an Apple Development certificate (Xcode > Settings > Accounts). The build
+carries no provisioning profile, so there is no 7-day renewal as on iPhone.
+Running `make run` later replaces this version with the plain one.
 
 ## Living with windows and the Dock
 Only the system Dock can reserve screen space on macOS, so Baseline has to get
@@ -120,6 +131,6 @@ Baseline é uma faixa fina de widgets na borda de baixo da tela do Mac, de ponta
 ponta e em uma linha só: relógio, clima, dias, agenda, foco, sons, música,
 sensores do sistema, apps e lixeira. Ela some quando uma janela chega nela e volta
 quando você encosta o mouse na borda. Requer macOS 14+ e as Command Line Tools
-(sem Xcode). A interface segue o idioma do sistema, em português ou inglês. Use `make check` para validar e `make run` para instalar. Atenção: a
+(o Xcode só é preciso para os widgets do macOS e os Atalhos, com `make xcode`). A interface segue o idioma do sistema, em português ou inglês. Use `make check` para validar e `make run` para instalar. Atenção: a
 temperatura usa funções privadas da Apple, que podem quebrar em atualizações do
 macOS.

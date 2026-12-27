@@ -22,6 +22,15 @@ enum ClockFace: String, CaseIterable {
         }
     }
 
+    static func color(_ id: String) -> Color {
+        switch id {
+        case "coral": Color(red: 1, green: 0.45, blue: 0.42)
+        case "verde": Color(red: 0.45, green: 0.92, blue: 0.68)
+        case "branco": .white
+        default: Color(red: 0.42, green: 0.76, blue: 1)
+        }
+    }
+
     /// Um mostrador por dia, em ordem. `skip` adianta a fila quando você pede outro.
     static func ofDay(_ date: Date, skip: Int = 0, calendar: Calendar = .current) -> ClockFace {
         let first = calendar.startOfDay(for: Date(timeIntervalSinceReferenceDate: 0))

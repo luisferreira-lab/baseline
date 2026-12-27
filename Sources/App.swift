@@ -10,6 +10,16 @@ enum BaselineApp {
             check()
             RunLoop.main.run()
         }
+        // --focus toggle|reset: faz o mesmo pedido que o widget e os Atalhos fazem, e sai.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--focus"), i + 1 < args.count {
+            Task { @MainActor in
+                if args[i + 1] == "reset" { _ = try? await ResetFocusIntent().perform() } else { _ = try? await ToggleFocusIntent().perform() }
+                try? await Task.sleep(for: .seconds(1))
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory) // sem ícone no Dock
@@ -29,6 +39,8 @@ enum BaselineApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = BarStore(defaults: Demo.on ? nil : .standard)
+    /// Para as ações dos Atalhos alcançarem a barra em uso.
+    static weak var current: BarStore?
     private var panels: [CGDirectDisplayID: BarPanel] = [:]
     private var watch: AnyCancellable?
 
@@ -41,6 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(syncScreens),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         syncScreens()
+        if !Demo.on {
+            Self.current = store
+            FocusTimer.shared.adopt()
+            Shared.onFocusRequest { FocusTimer.shared.adopt() }
+        }
         // @Published avisa antes de gravar; a volta pelo main lê o valor já novo.
         watch = store.$allScreens.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             MainActor.assumeIsolated { self?.syncScreens() }
@@ -79,11 +96,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .seconds(1))
             AppPreview.shared.savePhoto(to: path)
         }
+        if Demo.variant == "widgets" { Demo.saveWidgets(to: path) }
         if Demo.variant == "arrasto" { await Demo.dragGrip(panel, store) }
         if Demo.on { exit(0) }
         let hidden = panel.metrics.hidden
         try? await Task.sleep(for: .seconds(6))
         _ = await SelfTest.run(reportTo: path.replacingOccurrences(of: ".png", with: ".json"),
-                               extra: ["hiddenAtPhoto": hidden, "hiddenLater": panel.metrics.hidden, "strips": panels.count])
+                               extra: ["hiddenAtPhoto": hidden, "hiddenLater": panel.metrics.hidden, "strips": panels.count,
+                                       "focusRunning": FocusTimer.shared.end != nil])
     }
 }

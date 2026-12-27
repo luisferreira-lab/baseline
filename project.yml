@@ -1,0 +1,43 @@
+name: Baseline
+options:
+  bundleIdPrefix: local.luis
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  Baseline:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+      - Shared
+      - path: Resources
+        excludes: [Info.plist]
+        buildPhase: resources
+    dependencies:
+      - target: BaselineWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.luis.baseline
+        INFOPLIST_FILE: Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/App.entitlements
+  BaselineWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Widgets
+        excludes: [Info.plist]
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.luis.baseline.widgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Widgets.entitlements

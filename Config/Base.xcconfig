@@ -1,0 +1,3 @@
+// O Team ID fica em Config/Local.xcconfig (fora do git), criado por tools/install-xcode.sh:
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+#include? "Local.xcconfig"

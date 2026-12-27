@@ -61,6 +61,11 @@ final class SoundPlayer: ObservableObject {
         maker.volume = ["baixo": 0.25, "alto": 0.9][volume] ?? 0.5
     }
 
+    func play(_ kind: String) {
+        set(kind, volume: "medio")
+        if !playing { toggle() }
+    }
+
     func toggle() {
         if playing { engine.pause(); playing = false; return }
         if !ready {

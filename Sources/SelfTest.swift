@@ -64,6 +64,13 @@ enum SelfTest {
         checks["words"] = WordTime.portuguese(10, 30) == ("dez", "e meia") && WordTime.portuguese(12, 41) == ("vinte", "para a uma")
             && WordTime.portuguese(23, 58) == ("é", "meia-noite") && WordTime.portuguese(11, 50) == ("dez", "para o meio-dia")
             && WordTime.portuguese(1, 0) == ("uma", "hora em ponto") && WordTime.english(9, 44) == ("quarter", "to ten")
+        var focus = FocusState(end: nil, paused: nil, total: 1500)
+        focus.toggle(now: t0)
+        checks["sharedFocus"] = focus.left(at: t0.addingTimeInterval(500)) == 1000
+        focus.toggle(now: t0.addingTimeInterval(500))
+        checks["sharedFocusPause"] = focus.end == nil && focus.paused == 1000 && focus.left(at: t0.addingTimeInterval(9999)) == 1000
+        focus.reset()
+        checks["sharedFocusReset"] = focus.left(at: t0) == 1500
         checks["resizeLimit"] = ResizeGrip.limit(from: 40, most: 200, room: 60) == 100
             && ResizeGrip.limit(from: 40, most: 80, room: 60) == 80 && ResizeGrip.limit(from: 40, most: 200, room: -30) == 40
         checks["resizeShowsMore"] = DaysWidget.count(0) == 5 && DaysWidget.count(54) == 7
@@ -121,6 +128,9 @@ enum SelfTest {
         values["mostradorDeHoje"] = ClockFace.ofDay(Date()).rawValue
         values["larguras"] = BarStore().items.filter { $0.extra > 0 }.map { "\($0.kind) +\(Int($0.extra))" }
         values["espacoLivre"] = Double(BarMetrics.main?.room ?? 0)
+        values["grupo"] = Shared.group ?? "nenhum"
+        values["compartilhado"] = ["relogio": Shared.read(ClockChoice.self, .clock) != nil,
+                                   "clima": Shared.read(CityWeather.self, .weather) != nil]
         values["abrirComOMac"] = LoginItem.isOn
         values["claudeConectado"] = ClaudeUsage.load() != nil
         values["ordem"] = BarStore().items.map(\.kind)

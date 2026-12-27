@@ -1,0 +1,5 @@
+"Start focus in ${applicationName}" = "Iniciar foco no ${applicationName}";
+"Pause focus in ${applicationName}" = "Pausar foco no ${applicationName}";
+"Play ambient sound in ${applicationName}" = "Tocar som ambiente no ${applicationName}";
+"Stop the sound in ${applicationName}" = "Parar o som no ${applicationName}";
+"Change the clock face in ${applicationName}" = "Trocar o mostrador no ${applicationName}";

@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import EventKit
 import SwiftUI
@@ -193,9 +194,32 @@ final class FocusTimer: ObservableObject {
         paused = defaults?.object(forKey: "foco.pausa") as? Double
     }
 
+    private var total = 3000.0
+    private var mirroring = false
+    private var adopting = false
+
     private func save() {
         defaults?.set(end, forKey: "foco.fim")
         defaults?.set(paused, forKey: "foco.pausa")
+        guard defaults != nil, !mirroring, !adopting else { return }
+        // Uma ação muda os dois campos; espera a volta seguinte para avisar o widget uma vez só.
+        mirroring = true
+        DispatchQueue.main.async { [self] in
+            mirroring = false
+            Shared.write(FocusState(end: end, paused: paused, total: total), .focus)
+        }
+    }
+
+    /// Adota o que foi pedido pelo widget do macOS, pelos Atalhos ou pela Siri.
+    func adopt() {
+        guard defaults != nil, let s = Shared.read(FocusState.self, .focus) else { return }
+        adopting = true
+        total = s.total
+        if end != s.end { end = s.end }
+        if paused != s.paused { paused = s.paused }
+        adopting = false
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["foco"])
+        if let end, end > Date() { notify(in: end.timeIntervalSinceNow) }
     }
 
     func left(_ total: Double, at now: Date) -> Double {
@@ -204,6 +228,7 @@ final class FocusTimer: ObservableObject {
     }
 
     func toggle(_ total: Double, now: Date = Date()) {
+        self.total = total
         if let end, end > now {
             paused = end.timeIntervalSince(now)
             self.end = nil
@@ -271,32 +296,6 @@ struct FocusWidget: View {
 
 // MARK: Clima
 
-struct Weather: Codable, Equatable {
-    var temperature: Double
-    var code: Int
-    var isDay: Bool
-    /// Próximas horas, uma por item. Opcional porque leituras salvas antes da 1.2 não têm.
-    var hours: [Hour]?
-
-    struct Hour: Codable, Equatable { let hour: Int; let temperature: Double; let code: Int; let isDay: Bool }
-
-    var symbol: String { Self.symbol(code, isDay) }
-
-    static func symbol(_ code: Int, _ isDay: Bool) -> String {
-        switch code {
-        case 0: isDay ? "sun.max.fill" : "moon.stars.fill"
-        case 1, 2: isDay ? "cloud.sun.fill" : "cloud.moon.fill"
-        case 3: "cloud.fill"
-        case 45, 48: "cloud.fog.fill"
-        case 51...57: "cloud.drizzle.fill"
-        case 61...67, 80...82: "cloud.rain.fill"
-        case 71...77, 85, 86: "cloud.snow.fill"
-        case 95...99: "cloud.bolt.rain.fill"
-        default: "cloud.fill"
-        }
-    }
-}
-
 struct Place: Codable { let name: String; let latitude: Double; let longitude: Double; let admin1: String? }
 
 enum WeatherAPI {
@@ -341,9 +340,7 @@ struct WeatherWidget: View {
             ? [.init(id: "f", name: "Fahrenheit"), .init(id: "c", name: "Celsius")]
             : [.init(id: "c", name: "Celsius"), .init(id: "f", name: "Fahrenheit")])
 
-    static func degrees(_ celsius: Double, _ unit: String) -> String {
-        "\(Int((unit == "f" ? celsius * 9 / 5 + 32 : celsius).rounded()))°"
-    }
+    static func degrees(_ celsius: Double, _ unit: String) -> String { Weather.degrees(celsius, unit) }
 
     static func ahead(_ w: Weather?, extra: CGFloat) -> [Weather.Hour] {
         let hours = w?.hours ?? []
@@ -394,6 +391,9 @@ struct WeatherWidget: View {
                 if let w = try? await WeatherAPI.now(lat, lon) {
                     weather = w
                     UserDefaults.standard.set(try? JSONEncoder().encode(w), forKey: saved)
+                    if let city = item.options["cidade"] {
+                        Shared.write(CityWeather(city: city, unit: Self.unit.value(in: item), weather: w, saved: Date()), .weather)
+                    }
                     try? await Task.sleep(for: .seconds(900))
                 } else {
                     try? await Task.sleep(for: .seconds(60))

@@ -6,7 +6,7 @@ import SwiftUI
 enum Demo {
     static let on = CommandLine.arguments.contains("--demo")
 
-    /// Palavra depois de `--demo`: `mostradores`, `largos`, `miniaturas` ou `arrasto`.
+    /// Palavra depois de `--demo`: `mostradores`, `largos`, `miniaturas`, `widgets` ou `arrasto`.
     static let variant: String = {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--demo"), i + 1 < args.count, !args[i + 1].hasPrefix("-") else { return "" }
@@ -105,5 +105,32 @@ extension Demo {
         await send(.leftMouseUp, clicks: 2)
         try? await Task.sleep(for: .milliseconds(300))
         print("arrasto: depois de dois cliques, +\(extra())")
+    }
+}
+
+extension Demo {
+    /// Os três widgets do macOS, lado a lado, com os mesmos desenhos que a extensão usa.
+    @MainActor static func saveWidgets(to path: String) {
+        let now = Date()
+        let city = CityWeather(city: tr("Lisboa", "Lisbon"), unit: "c", weather: weather, saved: now)
+        let row = HStack(spacing: 16) {
+            Group {
+                ClockCard(date: Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: now)!, choice: ClockChoice())
+                ClockCard(date: Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: now)!, choice: ClockChoice(style: "analogico", skip: 0, tint: "coral"))
+                FocusCard(state: FocusState(end: nil, paused: 1500, total: 3000), date: now) { Image(systemName: "play.fill") }
+                WeatherCard(city: city)
+            }
+            .padding(16).frame(width: 164, height: 164)
+            .background(CardStyle.background, in: RoundedRectangle(cornerRadius: 24))
+        }
+        .padding(16)
+        let host = NSHostingView(rootView: row)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

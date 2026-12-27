@@ -3,10 +3,10 @@ BUNDLE_ID := local.luis.baseline
 SIGN_ID ?= Bordas Local Signing
 APP := build/$(APP_NAME).app
 DEST := $(HOME)/Applications
-SOURCES := $(wildcard Sources/*.swift)
+SOURCES := $(wildcard Sources/*.swift Shared/*.swift)
 
 .DEFAULT_GOAL := check
-.PHONY: check app install run clean
+.PHONY: check app install run xcode clean
 
 build/$(APP_NAME): $(SOURCES)
 	mkdir -p build
@@ -41,6 +41,10 @@ install: app
 
 run: install
 	open "$(DEST)/$(APP_NAME).app"
+
+# Versão completa, com widgets do macOS e Atalhos. Precisa do Xcode e do XcodeGen.
+xcode: check
+	bash tools/install-xcode.sh
 
 clean:
 	rm -rf build

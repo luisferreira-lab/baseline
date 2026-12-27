@@ -56,6 +56,12 @@ final class BarStore: ObservableObject {
         if let data = try? JSONEncoder().encode(items) {
             defaults?.set(data, forKey: Self.key)
         }
+        // O widget do relógio na mesa mostra o mesmo mostrador da barra.
+        if defaults === UserDefaults.standard, let clock = items.first(where: { $0.kind == "relogio" }) {
+            let choice = ClockChoice(style: ClockWidget.style.value(in: clock), skip: Int(clock.options["pular"] ?? "") ?? 0,
+                                     tint: ClockWidget.tint.value(in: clock))
+            if choice != Shared.read(ClockChoice.self, .clock) { Shared.write(choice, .clock) }
+        }
     }
 
     func add(_ kind: String) { items.append(BarItem(kind: kind)) }
