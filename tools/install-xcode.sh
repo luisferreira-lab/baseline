@@ -29,9 +29,16 @@ codesign --force --timestamp=none --sign "$HASH" --entitlements build/App.entitl
 codesign --verify --deep --strict "$APP"
 
 DEST="$HOME/Applications/Baseline.app"
+REQ() { codesign -d -r- "$1" 2>&1 | grep designated || true; }
+OLD=$(REQ "$DEST")
 pkill -x Baseline 2>/dev/null && sleep 0.5 || true
 rm -rf "$DEST"
 ditto "$APP" "$DEST"
+# Com outra assinatura, o macOS ignora a permissão antiga mesmo ligada nos Ajustes; é preciso pedir de novo.
+if [ -n "$OLD" ] && [ "$OLD" != "$(REQ "$DEST")" ]; then
+  tccutil reset ScreenCapture local.luis.baseline || true
+  tccutil reset Accessibility local.luis.baseline || true
+fi
 # A cópia de compilação não pode ficar registrada, senão os widgets aparecem duplicados.
 LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 pluginkit -r "$PWD/$EXT" 2>/dev/null || true
