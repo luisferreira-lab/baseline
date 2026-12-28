@@ -64,7 +64,7 @@ enum Catalog {
         WidgetKind(id: "proc", name: tr("Apps que mais consomem", "Top apps"), options: [TopAppsWidget.order], stretch: 330,
                    view: { i, _ in AnyView(TopAppsWidget(item: i)) }),
         WidgetKind(id: "claude", name: tr("Uso do Claude", "Claude usage"), stretch: 120, view: { i, _ in AnyView(ClaudeWidget(item: i)) }),
-        WidgetKind(id: "apps", name: tr("Apps fixos", "Pinned apps"),
+        WidgetKind(id: "apps", name: tr("Apps", "Apps"), options: [AppsWidget.showOpen],
                    actions: [WidgetAction(name: tr("Adicionar app…", "Add app…")) { AppsWidget.add($0, $1) }],
                    view: { i, s in AnyView(AppsWidget(item: i, store: s)) }),
         WidgetKind(id: "lixeira", name: tr("Lixeira", "Trash"),

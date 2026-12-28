@@ -75,6 +75,12 @@ enum SelfTest {
             && ResizeGrip.limit(from: 40, most: 80, room: 60) == 80 && ResizeGrip.limit(from: 40, most: 200, room: -30) == 40
         checks["resizeShowsMore"] = DaysWidget.count(0) == 5 && DaysWidget.count(54) == 7
 
+        func app(_ id: String) -> RunningApps.App { .init(id: id, url: URL(fileURLWithPath: "/\(id).app")) }
+        let opened = RunningApps.unique(["a", "b", "a", "c", "d", "e"].map(app))
+        let few = RunningApps.extras(opened, pinned: ["b"], limit: 3), many = RunningApps.extras(opened, pinned: ["b"], limit: 2)
+        checks["openApps"] = few.shown.map(\.id) == ["a", "c", "d", "e"] && few.more.isEmpty
+        checks["openAppsMore"] = many.shown.map(\.id) == ["a", "c"] && many.more.map(\.id) == ["d", "e"]
+
         let link = "https://meet.google.com/abc-defg-hij"
         checks["meetingLink"] = AgendaWidget.meeting(["Sala: \(link)"])?.absoluteString == link
         checks["lookalikeLink"] = AgendaWidget.meeting(["https://meet.google.com.exemplo.com/x"]) == nil
@@ -98,6 +104,7 @@ enum SelfTest {
         values["temp"] = r.temp ?? -1
         values["rede"] = [r.down, r.up]
         values["leituras"] = m.history["cpu"]?.count ?? 0
+        values["appsAbertos"] = RunningApps.shared.open.map(\.id)
         values["sensores"] = m.sampler.sensorNames
         values["apps"] = r.procs.sorted { $0.memory > $1.memory }.prefix(5)
             .map { "\($0.name) \(Int($0.cpu))% \(TopAppsWidget.memory($0.memory))" }

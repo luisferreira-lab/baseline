@@ -26,7 +26,7 @@ which turns the edges of the trackpad into controls.
 | Network | Download and upload speed |
 | Top apps | The busiest apps, by CPU or memory |
 | Claude usage | Session and weekly limits, read from Claude Code |
-| Pinned apps | Launch apps, see which are running, and hover to preview their windows |
+| Apps | Pinned apps plus the ones currently open. Hover to preview their windows, right-click to keep or quit |
 | Trash | Open it, drop files on it, or empty it |
 
 Right-click a widget for its options, or right-click the strip to add widgets.

@@ -8,20 +8,56 @@ import UniformTypeIdentifiers
 @MainActor
 final class RunningApps: ObservableObject {
     static let shared = RunningApps()
+    struct App: Identifiable, Equatable { let id: String; let url: URL }
+
     @Published private(set) var ids: Set<String> = []
+    /// Apps abertos com janela própria, na ordem em que foram abertos.
+    @Published private(set) var open: [App] = []
+    private var watch: NSKeyValueObservation?
 
     private init() {
         let nc = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didActivateApplicationNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { RunningApps.shared.reload() }
             }
+        }
+        // Alguns apps só passam a ter ícone no Dock depois de abertos, e isso não gera aviso.
+        watch = NSWorkspace.shared.observe(\.runningApplications) { _, _ in
+            DispatchQueue.main.async { RunningApps.shared.reload() }
         }
         reload()
     }
 
     private func reload() {
-        ids = Set(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.compactMap(\.bundleIdentifier))
+        let all = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        let now = Set(all.compactMap(\.bundleIdentifier))
+        if now != ids { ids = now }
+        guard !Demo.on else { return }
+        let windowed = all.filter { $0.activationPolicy == .regular }
+            .sorted { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
+            .compactMap { app in app.bundleIdentifier.flatMap { id in app.bundleURL.map { App(id: id, url: $0) } } }
+        let list = Self.unique(windowed)
+        if list != open { open = list }
+    }
+
+    /// Um app aberto duas vezes aparece uma vez só.
+    static func unique(_ apps: [App]) -> [App] {
+        var seen = Set<String>()
+        return apps.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Abertos que não estão fixos, divididos entre os que cabem e os que vão para o menu "+N".
+    static func extras(_ open: [App], pinned: [String], limit: Int) -> (shown: [App], more: [App]) {
+        let rest = open.filter { !pinned.contains($0.id) }
+        // Com um só sobrando, o próprio ícone ocupa o mesmo lugar do "+1".
+        if rest.count <= limit + 1 { return (rest, []) }
+        return (Array(rest.prefix(limit)), Array(rest.dropFirst(limit)))
+    }
+
+    static func quit(_ id: String) {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.terminate() }
     }
 }
 
@@ -33,45 +69,92 @@ struct AppsWidget: View {
     /// Como na foto de referência; outros entram por "Adicionar app…".
     static let standard = ["com.apple.finder", "com.spotify.client"]
 
+    static let showOpen = WidgetOption(id: "abertos", name: tr("Apps abertos", "Open apps"), choices: [
+        .init(id: "sim", name: tr("Mostrar", "Show")), .init(id: "nao", name: tr("Não mostrar", "Don't show"))
+    ])
+    static let limit = 9
+
     static func list(_ item: BarItem) -> [String] {
         item.options["apps"].map { $0.split(separator: "\n").map(String.init) } ?? standard
     }
 
-    private var apps: [(id: String, url: URL)] {
+    private var apps: [RunningApps.App] {
         Self.list(item).compactMap { id in
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { (id, $0) }
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { .init(id: id, url: $0) }
         }
     }
 
     var body: some View {
+        let pinned = apps
+        let extra = Self.showOpen.value(in: item) == "sim"
+            ? RunningApps.extras(running.open, pinned: Self.list(item), limit: Self.limit) : (shown: [], more: [])
         HStack(spacing: 5) {
-            ForEach(apps, id: \.id) { app in
-                let name = FileManager.default.displayName(atPath: app.url.path)
-                Button {
-                    AppPreview.shared.close()
-                    NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
-                } label: {
-                    VStack(spacing: 0) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 27, height: 27)
-                        Circle().fill(running.ids.contains(app.id) ? .white : .clear).frame(width: 3, height: 3)
-                    }
-                }
-                .buttonStyle(.plain).accessibilityLabel(name)
-                .background(HoverArea { inside, rect in
-                    if inside { AppPreview.shared.enter(.init(id: app.id, url: app.url, name: name), at: rect) }
-                })
-                .contextMenu {
-                    Button(tr("Remover \(name) da barra", "Remove \(name) from the strip")) {
-                        store.set(item.id, option: "apps",
-                                  to: Self.list(item).filter { $0 != app.id }.joined(separator: "\n"))
-                    }
-                    Button(tr("Adicionar app…", "Add app…")) { Self.add(item, store) }
-                }
+            ForEach(pinned) { icon($0, pinned: true) }
+            if !pinned.isEmpty, !extra.shown.isEmpty {
+                Rectangle().fill(.white.opacity(0.22)).frame(width: 1, height: 22)
             }
-            if apps.isEmpty {
+            ForEach(extra.shown) { icon($0, pinned: false) }
+            if !extra.more.isEmpty { overflow(extra.more) }
+            if pinned.isEmpty, extra.shown.isEmpty {
                 SetupTile(symbol: "plus.app", title: tr("Apps fixos", "Pinned apps"), detail: tr("Adicionar app", "Add app")) { Self.add(item, store) }
             }
         }
+    }
+
+    private func name(_ app: RunningApps.App) -> String {
+        let shown = FileManager.default.displayName(atPath: app.url.path)
+        return shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown
+    }
+
+    private func show(_ app: RunningApps.App) {
+        AppPreview.shared.close()
+        NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+    }
+
+    private func icon(_ app: RunningApps.App, pinned: Bool) -> some View {
+        let name = name(app), on = running.ids.contains(app.id)
+        return Button { show(app) } label: {
+            VStack(spacing: 0) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 27, height: 27)
+                Circle().fill(on ? .white : .clear).frame(width: 3, height: 3)
+            }
+        }
+        .buttonStyle(.plain).accessibilityLabel(name)
+        .background(HoverArea { inside, rect in
+            if inside { AppPreview.shared.enter(.init(id: app.id, url: app.url, name: name), at: rect) }
+        })
+        .contextMenu {
+            if pinned {
+                Button(tr("Remover \(name) da barra", "Remove \(name) from the strip")) {
+                    store.set(item.id, option: "apps", to: Self.list(item).filter { $0 != app.id }.joined(separator: "\n"))
+                }
+            } else {
+                Button(tr("Manter \(name) na barra", "Keep \(name) in the strip")) {
+                    store.set(item.id, option: "apps", to: (Self.list(item) + [app.id]).joined(separator: "\n"))
+                }
+            }
+            // O Finder fica sempre aberto; encerrá-lo só o reiniciaria.
+            if on, app.id != "com.apple.finder" {
+                Button(tr("Encerrar \(name)", "Quit \(name)")) { RunningApps.quit(app.id) }
+            }
+            Divider()
+            Button(tr("Adicionar app…", "Add app…")) { Self.add(item, store) }
+            if Self.showOpen.value(in: item) == "sim" {
+                Button(tr("Não mostrar apps abertos", "Don't show open apps")) { store.set(item.id, option: "abertos", to: "nao") }
+            } else {
+                Button(tr("Mostrar apps abertos", "Show open apps")) { store.set(item.id, option: "abertos", to: "sim") }
+            }
+        }
+    }
+
+    private func overflow(_ apps: [RunningApps.App]) -> some View {
+        Menu {
+            ForEach(apps) { app in Button(name(app)) { show(app) } }
+        } label: {
+            Text("+\(apps.count)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(tr("Outros apps abertos", "Other open apps"))
     }
 
     static func add(_ item: BarItem, _ store: BarStore) {
